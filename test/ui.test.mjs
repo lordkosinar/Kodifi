@@ -15,6 +15,7 @@ async function open({ saved = true, ...options } = {}) {
   kodi = createMock(options);
   await new Promise((resolve) => kodi.server.listen(0, resolve));
   page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "sk" });
+  page.setDefaultTimeout(8000);
   errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const address = `localhost:${kodi.server.address().port}`;
@@ -90,8 +91,8 @@ test("plays a file and controls it", async () => {
   await row("Big Buck Bunny").click();
   await until(() => kodi.state.playing === "smb://NAS/Video/Big Buck Bunny.mp4");
   await page.locator(".row[aria-current]", { hasText: "Big Buck Bunny" }).waitFor();
-  await page.locator("#mini-title").click();
-  await button("Dopredu o 30 sekúnd").click();
+  await page.locator("#player-title").click();
+  await page.locator(".transport [data-act=forward]").click();
   await until(() => kodi.state.time === 30);
   await button("Pozastaviť").click();
   await button("Prehrať").waitFor();
@@ -108,7 +109,12 @@ test("plays a file and controls it", async () => {
   await until(() => kodi.state.subOn && kodi.state.sub === 1);
   await page.locator("#audio").selectOption("1");
   await until(() => kodi.state.audio === 1);
+  await button("Zbaliť prehrávač").click();
+  await button("Zastaviť").waitFor({ state: "hidden" });
+  await page.locator("#player-title").click();
   await button("Zastaviť").click();
+  await page.locator("#player").waitFor({ state: "hidden" }); // nothing to control among the files
+  await button("Ovládač").click();
   await page.getByText("Nič sa neprehráva").waitFor();
 });
 
@@ -220,4 +226,25 @@ test("on the http address, only Chrome is told to use another browser", async ()
     assert.equal(await other.locator("#wrong-browser").isVisible(), visible);
     await context.close();
   }
+});
+
+test("a swipe opens and closes the player without pressing anything", async () => {
+  await files();
+  await row("Filmy na NAS").click();
+  await row("Big Buck Bunny").click();
+  const pause = page.locator(".when-closed [data-act=toggle]");
+  await pause.waitFor();
+  const drag = async (from, distance) => {
+    const box = await from.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + distance, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(pause, -30);
+  await page.locator("#player.open").waitFor();
+  await page.waitForTimeout(600);
+  await drag(page.locator("#disc"), 40);
+  await page.locator("#player:not(.open)").waitFor();
+  assert.equal(called("Player.PlayPause").length, 0);
 });

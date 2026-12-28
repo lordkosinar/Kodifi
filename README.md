@@ -37,4 +37,3 @@ npm start       # napodobenina Kodi, http://localhost:9090, adresa „localhost�
 npm test        # testy v prehliadači Chrome
 ```
 
-Písmo Instrument Sans má licenciu [OFL](docs/fonts/OFL.txt).
