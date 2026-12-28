@@ -230,7 +230,7 @@ test("finds every Kodi, lists each once and lets the person leave for another", 
   await page.locator("#device", { hasText: "Spálňa" }).waitFor();
 
   await button("Nastavenia").click();
-  await button("Odhlásiť sa").click();
+  await button("Odpojiť sa z relácie").click();
   await page.locator("#device", { hasText: "Nepripojené" }).waitFor();
   assert.equal(await savedHost(), null);
   await page.getByText("Našli sa 3 zariadenia.").waitFor(); // it searches again by itself
@@ -286,7 +286,7 @@ test("switches between light, dark and the look of the system", async () => {
   await choose("Svetlý");
   assert.equal(await theme(), "light");
   await button("Nastavenia").click();
-  await button("Odhlásiť sa").click();
+  await button("Odpojiť sa z relácie").click();
   await page.getByText("Pripojte sa ku Kodi").waitFor();
   assert.ok(await page.locator("#settings").isHidden());
 });
@@ -390,7 +390,7 @@ test("the header is the same on every screen and stays when scrolling", async ()
   assert.equal(await header(), remote);
   assert.ok(await page.locator("#up").evaluate((up) => up.getBoundingClientRect().top >= document.querySelector("#top").offsetHeight));
   await button("Nastavenia").click();
-  await button("Odhlásiť sa").click();
+  await button("Odpojiť sa z relácie").click();
   assert.equal((await header()).split(',"device"')[0], remote.split(',"device"')[0]);
 });
 
@@ -405,7 +405,7 @@ test("after leaving, a reload stays disconnected", async () => {
   await row("Big Buck Bunny").click();
   await page.locator("#mini-title").waitFor();
   await button("Nastavenia").click();
-  await button("Odhlásiť sa").click();
+  await button("Odpojiť sa z relácie").click();
   await page.getByText("Pripojte sa ku Kodi").waitFor();
   await page.waitForTimeout(1500);
   assert.ok(await page.locator("#offline").isHidden());
