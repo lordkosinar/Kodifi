@@ -15,6 +15,8 @@
   --shadow: 0 1px 2px rgb(40 30 20 / .05), 0 10px 32px rgb(40 30 20 / .09);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --nav: calc(60px + max(4px, var(--safe-bottom) - 10px));
+  --grow: 380ms cubic-bezier(.3, 1.1, .4, 1);
 }
 :root[data-theme=dark] {
   color-scheme: dark;
@@ -34,7 +36,7 @@
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html { background: var(--bg); overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; }
-body { min-height: 100dvh; padding: calc(var(--safe-top) + 6px) 16px calc(var(--safe-bottom) + 88px); background: var(--bg); color: var(--text); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body { min-height: 100dvh; padding: calc(var(--safe-top) + 6px) 16px calc(var(--nav) + 20px); background: var(--bg); color: var(--text); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* On the home screen iOS uses the whole display only if the page asks for all of it. */
 .standalone body { min-height: 100vh; }
 button, input, select { font: inherit; color: inherit; touch-action: manipulation; }
@@ -192,17 +194,32 @@ input[type=range]:disabled::-webkit-slider-thumb { visibility: hidden; }
 .note b { display: block; margin-bottom: 4px; color: var(--text); font-weight: 600; }
 .note button { margin-top: 14px; color: var(--text); }
 
-/* Floating menu, with what is playing beside the files */
-footer { position: fixed; z-index: 20; inset: auto 0 max(12px, calc(var(--safe-bottom) - 8px)); display: grid; justify-items: center; gap: 8px; padding: 0 16px; pointer-events: none; }
-#mini, nav { pointer-events: auto; border: 1px solid var(--line); background: color-mix(in srgb, var(--raised) 78%, transparent); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); box-shadow: var(--shadow); }
-nav { display: grid; grid-template-columns: 1fr 1fr; width: 260px; padding: 4px; border-radius: 30px; }
-nav button { min-height: 46px; padding: 0; border-radius: 24px; background: none; color: var(--muted); font-size: 15px; }
-nav button[aria-current] { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
-nav svg { width: 20px; height: 20px; }
-#mini { width: 100%; max-width: 520px; display: flex; align-items: center; padding: 5px 6px 5px 4px; border-radius: 30px; }
+/* Menu: icons only, on the plain background, with the chosen one filled in a pill */
+footer { position: fixed; z-index: 20; inset: auto 0 0; padding: 0 12px; pointer-events: none; }
+footer::before { content: ""; position: absolute; z-index: -1; inset: auto 0 0; height: calc(var(--nav) + 26px); background: linear-gradient(transparent, var(--bg) 26px); }
+nav { display: flex; justify-content: center; gap: 44px; height: var(--nav); padding-top: 6px; pointer-events: auto; }
+nav button { width: 76px; min-height: 48px; height: 48px; padding: 0; border-radius: 24px; background: none; color: var(--muted); }
+nav svg { width: 25px; height: 25px; }
+nav button[aria-current] { background: var(--soft); color: var(--text); }
+nav button[aria-current] svg:first-child, nav button:not([aria-current]) svg:last-child { display: none; }
+
+/* Small player beside the files; grows upwards into the whole one */
+#mini { position: relative; width: 100%; max-width: 520px; margin: 0 auto 8px; border: 1px solid var(--line); border-radius: 30px; background: color-mix(in srgb, var(--raised) 86%, transparent); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); box-shadow: var(--shadow); pointer-events: auto; touch-action: none; }
+#mini.open { background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 -10px 50px rgb(0 0 0 / .16); }
 body[data-view=remote] #mini { display: none; }
-#mini-title { flex: 1; min-width: 0; display: block; padding: 0 16px; background: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
-body[data-view=files]:has(#mini:not([hidden])) { padding-bottom: calc(var(--safe-bottom) + 156px); }
+.mini-bar { display: flex; align-items: center; height: 56px; padding: 0 6px 0 4px; overflow: hidden; transition: height var(--grow), opacity .15s, visibility .15s; }
+.open .mini-bar { height: 0; opacity: 0; visibility: hidden; }
+#mini-title { flex: 1; min-width: 0; justify-content: flex-start; gap: 10px; padding: 0 12px; background: none; }
+#mini-title:active { scale: none; }
+#mini-title svg { width: 20px; height: 20px; color: var(--muted); }
+#mini-title span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#mini-more { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows var(--grow), opacity .2s, visibility .2s; }
+.open #mini-more { grid-template-rows: 1fr; opacity: 1; visibility: visible; }
+#mini-more > div { min-height: 0; overflow: hidden; }
+#mini-more #player { padding-top: 0; border: 0; background: none; box-shadow: none; }
+#collapse { display: flex; width: 100%; min-height: 38px; height: 38px; background: none; color: var(--muted); }
+#collapse svg { rotate: 180deg; }
+body[data-view=files]:has(#mini:not([hidden])) { padding-bottom: calc(var(--nav) + 88px); }
 
 dialog { width: min(calc(100% - 20px), 440px); margin: auto auto calc(var(--safe-bottom) + 12px); padding: 24px 16px 16px; border: 0; border-radius: 32px; background: var(--raised); color: var(--text); box-shadow: var(--shadow); }
 dialog[open] { animation: rise .3s cubic-bezier(.2, .9, .3, 1); }

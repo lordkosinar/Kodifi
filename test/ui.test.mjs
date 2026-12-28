@@ -91,7 +91,7 @@ test("plays a file and controls it", async () => {
   await row("Big Buck Bunny").click();
   await until(() => kodi.state.playing === "smb://NAS/Video/Big Buck Bunny.mp4");
   await page.locator(".row[aria-current]", { hasText: "Big Buck Bunny" }).waitFor();
-  await page.locator("#mini-title").click();
+  await button("Ovládač").click();
   await page.getByRole("button", { name: "Dopredu o 30 sekúnd" }).click();
   await until(() => kodi.state.time === 30);
   await button("Pozastaviť").click();
@@ -259,4 +259,34 @@ test("switches between light, dark and the look of the system", async () => {
   await button("Zmeniť pripojenie ku Kodi").click();
   await page.getByText("Pripojte sa ku Kodi").waitFor();
   assert.ok(await page.locator("#settings").isHidden());
+});
+
+test("the small player beside the files grows into the whole one", async () => {
+  await files();
+  await row("Filmy na NAS").click();
+  await row("Big Buck Bunny").click();
+  await page.locator("#mini-title").click();
+  await button("Dopredu o 30 sekúnd").click();
+  await until(() => kodi.state.time === 30);
+  await page.locator("#volume").fill("25");
+  await until(() => kodi.state.volume === 25);
+  await button("Zmenšiť prehrávač").click();
+  await button("Dopredu o 30 sekúnd").waitFor({ state: "hidden" });
+  await page.waitForTimeout(500); // it is still shrinking
+
+  // A swipe that starts on the pause button opens the player and doesn't pause.
+  const box = await page.locator(".mini-bar .play").boundingBox();
+  await page.mouse.move(box.x + 20, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 20, box.y - 20, { steps: 5 });
+  await page.mouse.up();
+  await button("Zmenšiť prehrávač").waitFor();
+  assert.equal(called("Player.PlayPause").length, 0);
+
+  await button("Ovládač").click();
+  await page.locator("#remote #player").waitFor();
+  await files();
+  await button("Zmenšiť prehrávač").waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.locator("#remote #player").waitFor();
 });

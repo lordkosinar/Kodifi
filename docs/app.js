@@ -188,6 +188,7 @@ function showIdle() {
   player = null;
   $("player").classList.add("idle");
   $("mini").hidden = true;
+  openMini(false);
   markPlaying();
 }
 
@@ -230,7 +231,7 @@ function showPlayer(current, props, item) {
   $("player").classList.remove("idle");
   $("title").textContent = title;
   $("subtitle").textContent = subtitle;
-  $("mini-title").textContent = title;
+  $("mini-title").lastElementChild.textContent = title;
   $("mini").hidden = false;
   showArt(item, current.type);
 
@@ -858,18 +859,54 @@ function showView(view) {
   const from = document.body.dataset.view;
   if (view === from) return void scrollTo({ top: 0, behavior: "smooth" });
   scrolls[from] = scrollY;
+  openMini(false);
   document.body.dataset.view = view;
   scrollTo(0, scrolls[view] ?? 0);
   for (const tab of document.querySelectorAll("[data-tab]")) {
     if (tab.dataset.tab === view) tab.setAttribute("aria-current", "page");
     else tab.removeAttribute("aria-current");
   }
+  placePlayer();
 }
+
+// There is one player. It lives at the top of the remote; while only the files are on
+// the screen, it waits inside the small bar at the bottom.
+const bothColumns = matchMedia("(min-width: 52rem)");
+function placePlayer() {
+  const beside = document.body.dataset.view === "files" && !bothColumns.matches;
+  if (beside) $("mini-more").firstElementChild.append($("player"));
+  else $("remote").prepend($("player"));
+}
+bothColumns.addEventListener("change", placePlayer);
+
+function openMini(open) {
+  $("mini").classList.toggle("open", open);
+  $("mini-title").setAttribute("aria-expanded", open);
+}
+$("mini-title").addEventListener("click", () => openMini(true));
+$("collapse").addEventListener("click", () => openMini(false));
+
+// A swipe up opens it and a swipe down closes it.
+let swipe = null;
+$("mini").addEventListener("pointerdown", ({ target, clientY }) => {
+  swipe = target.closest("input, select") ? null : { y: clientY, moved: false };
+});
+window.addEventListener("pointermove", ({ clientY }) => {
+  if (!swipe || swipe.moved || Math.abs(clientY - swipe.y) < 28) return;
+  swipe.moved = true;
+  openMini(clientY < swipe.y);
+});
+for (const type of ["pointerup", "pointercancel"]) {
+  window.addEventListener(type, () => setTimeout(() => { swipe = null; })); // after the click
+}
+$("mini").addEventListener("click", (event) => {
+  if (swipe?.moved) event.stopPropagation(); // the end of a swipe is not a tap on a button
+  swipe = null;
+}, true);
 for (const tab of document.querySelectorAll("[data-tab]")) {
   tab.addEventListener("click", () => showView(tab.dataset.tab));
 }
 $("browse").addEventListener("click", () => showView("files"));
-$("mini-title").addEventListener("click", () => showView("remote"));
 
 // An icon on the iPhone home screen can stay shorter than the display after the
 // keyboard closes, with a dark strip below. Laying the page out again fixes it.
