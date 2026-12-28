@@ -1009,6 +1009,7 @@ if (!history.state) history.replaceState(ROOT, "");
 place = history.state;
 showIdle();
 if (host) {
+  $("device").firstElementChild.textContent = "Pripájam…";
   showView("remote");
   reconnect();
 }

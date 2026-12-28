@@ -344,3 +344,22 @@ test("always shows which device it is connected to", async () => {
   kodi.stop();
   await page.locator("#info-state", { hasText: "Kodi neodpovedá" }).waitFor({ state: "attached" });
 });
+
+test("the header is the same on every screen and stays when scrolling", async () => {
+  const header = () => page.evaluate(() => {
+    const { x, y, width, height } = document.querySelector("#top").getBoundingClientRect();
+    return JSON.stringify({ x, y, width, height, device: document.querySelector("#device").textContent });
+  });
+  await page.locator("#device", { hasText: "Obývačka" }).waitFor();
+  const remote = await header();
+  await files();
+  assert.equal(await header(), remote);
+  await row("Hudba na NAS").click();
+  await row("číslo 900").waitFor();
+  await page.evaluate(() => scrollTo(0, 3000));
+  assert.equal(await header(), remote);
+  assert.ok(await page.locator("#up").evaluate((up) => up.getBoundingClientRect().top >= document.querySelector("#top").offsetHeight));
+  await button("Nastavenia").click();
+  await button("Zmeniť pripojenie ku Kodi").click();
+  assert.equal(await header(), remote);
+});
