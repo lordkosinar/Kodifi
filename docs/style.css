@@ -46,6 +46,7 @@ body[data-view=remote] #files, body[data-view=files] #remote { display: none; }
 #connect strong { color: var(--text); font-weight: 600; }
 #connect > p + p { margin-top: .5rem; }
 #connect .notice { margin-bottom: 1.25rem; padding: .875rem 1rem; border-radius: .75rem; background: var(--seat); color: var(--text); }
+#connect a { display: block; margin-top: .5rem; color: var(--lamp); font-weight: 600; }
 #find, #found button { width: 100%; min-height: 3.25rem; }
 #connect-status:not(:empty) { margin-top: .75rem; }
 #found { display: grid; gap: .5rem; margin-top: .5rem; }
