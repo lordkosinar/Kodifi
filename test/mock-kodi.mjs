@@ -33,6 +33,7 @@ const FOLDERS = {
 export function createMock({ sources = true } = {}) {
   const state = { volume: 60, muted: false, playlist: [], playing: null, time: 0, speed: 1, audio: 0, sub: 0, subOn: true };
   const calls = [];
+  const folders = structuredClone(FOLDERS);
   const hms = (s) => ({ hours: Math.floor(s / 3600), minutes: Math.floor(s / 60) % 60, seconds: Math.floor(s) % 60, milliseconds: 0 });
   const invalid = () => { throw { code: -32602, message: "Invalid params." }; };
   const total = 5400;
@@ -75,7 +76,7 @@ export function createMock({ sources = true } = {}) {
     "Files.GetSources": ({ media }) => ({
       sources: !sources ? undefined : { video: [{ file: V, label: "Filmy na NAS" }, { file: "smb://STARY-PC/", label: "Starý počítač" }], music: [{ file: M, label: "Hudba na NAS" }] }[media],
     }),
-    "Files.GetDirectory": ({ directory }) => ({ files: FOLDERS[directory] ?? invalid() }),
+    "Files.GetDirectory": ({ directory }) => ({ files: folders[directory] ?? invalid() }),
   };
   for (const key of ["Up", "Down", "Left", "Right", "Select", "Back", "Home", "ContextMenu", "ShowOSD"]) methods[`Input.${key}`] = () => "OK";
 
@@ -103,6 +104,7 @@ export function createMock({ sources = true } = {}) {
   // Kodi drops a connection that sends it a message over 64 kB.
   const sockets = new WebSocketServer({ server, maxPayload: 65536 });
   sockets.on("connection", (ws) => ws.on("message", (data) => {
+    if (state.silent) return;
     const request = JSON.parse(data);
     ws.send(JSON.stringify(Array.isArray(request) ? request.map(answer) : answer(request)));
   }));
@@ -111,7 +113,7 @@ export function createMock({ sources = true } = {}) {
     server.closeAllConnections();
     server.close();
   };
-  return { server, state, calls, answer, stop };
+  return { server, state, calls, folders, answer, stop };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

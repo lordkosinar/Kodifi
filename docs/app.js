@@ -17,7 +17,10 @@ const withPort = (host) => (/:\d+$/.test(host) ? host : `${host}:${PORT}`);
 function openSocket(host, timeout) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws://${withPort(host)}/jsonrpc`); // throws where the browser forbids it
-    const timer = setTimeout(() => ws.close(), timeout);
+    const timer = setTimeout(() => {
+      ws.close();
+      reject(new Error("timeout")); // Safari can take long to report the close
+    }, timeout);
     ws.onopen = () => {
       clearTimeout(timer);
       ws.onclose = null;
@@ -155,6 +158,7 @@ async function refresh() {
     return;
   }
   refreshing = true;
+  const asked = socket;
   clearTimeout(refreshTimer);
   try {
     const [players, app] = await send([
@@ -176,7 +180,8 @@ async function refresh() {
       showIdle();
     }
   } catch {
-    socket?.close(); // silent for too long; closing it starts a new connection
+    // Silent for too long; closing it starts a new connection. A newer one stays.
+    if (socket === asked) asked.close();
   }
   refreshing = false;
   const delay = refreshAgain ? 100 : 1000;
@@ -185,6 +190,7 @@ async function refresh() {
 }
 
 function showIdle() {
+  if (player) refreshWatched(player.file);
   player = null;
   $("player").classList.add("idle");
   $("mini").hidden = true;
@@ -197,7 +203,13 @@ function showIdle() {
 function artwork({ art = {}, thumbnail }) {
   const addresses = [art.poster, art["season.poster"], art["tvshow.poster"], art["album.thumb"], art.thumb, thumbnail]
     .filter(Boolean)
-    .map((image) => decodeURIComponent(image.replace(/^image:\/\//, "").replace(/\/$/, "")));
+    .map((image) => {
+      try {
+        return decodeURIComponent(image.replace(/^image:\/\//, "").replace(/\/$/, ""));
+      } catch {
+        return ""; // a name in an old encoding
+      }
+    });
   return addresses.find((address) => /^https?:/.test(address)) ?? "";
 }
 
@@ -224,6 +236,7 @@ function describe(item) {
 
 function showPlayer(current, props, item) {
   const total = toSeconds(props.totaltime);
+  if (player && player.file !== item.file) refreshWatched(player.file);
   player = { id: current.playerid, type: current.type, total, file: item.file, canSeek: props.canseek && total > 0 };
 
   const [title, subtitle] = describe(item);
@@ -272,14 +285,14 @@ function trackName(track) {
 }
 
 function fillTracks(select, tracks, selected) {
-  if (document.activeElement === select) return; // leave an open list alone
   const names = tracks.map(trackName);
   const key = JSON.stringify([tracks.map((t) => t.index), names]);
   if (select.dataset.key !== key) {
     select.dataset.key = key;
     select.replaceChildren(...tracks.map((t, i) => new Option(names[i], t.index)));
+    select.blur(); // a list left open belongs to the previous file
   }
-  select.value = String(selected ?? -1);
+  if (document.activeElement !== select) select.value = String(selected ?? -1); // leave an open list alone
 }
 
 function showVolume({ volume, muted }) {
@@ -364,6 +377,11 @@ $("seek").addEventListener("change", async () => {
   seeking = false;
 });
 
+// A drag that ends without a change must not hold the slider for good.
+for (const type of ["pointerup", "pointercancel", "touchend", "touchcancel"]) {
+  $("seek").addEventListener(type, () => setTimeout(() => { seeking = false; }, 1000));
+}
+
 // Dragging sends one volume change at a time and always ends on the last value.
 let volumeSending = false;
 $("volume").addEventListener("input", async () => {
@@ -404,6 +422,7 @@ const ROOT = { path: "", label: "Súbory", media: "", depth: 0 };
 let place = ROOT;
 let entries = [];
 let loadToken = 0;
+let loadFailed = false;
 const visited = new Map(); // folder key -> { entries, scroll }, used when going back
 
 const placeKey = (p) => `${p.media}|${p.path}`;
@@ -441,10 +460,11 @@ async function loadFolder({ path, media }) {
 async function showPlace(next, { cached = false } = {}) {
   if (place !== next) {
     const old = visited.get(placeKey(place));
-    if (old) old.scroll = scrollY;
+    if (old) old.scroll = filesShown() ? scrollY : scrolls.files ?? 0;
   }
   place = next;
   const token = ++loadToken;
+  loadFailed = false;
   $("folder").textContent = place.label;
   $("up").hidden = place.depth === 0;
   $("play-all").hidden = true;
@@ -455,11 +475,11 @@ async function showPlace(next, { cached = false } = {}) {
   if (saved) {
     entries = saved.entries;
     renderEntries();
-    scrollTo(0, saved.scroll);
+    scrollFiles(saved.scroll);
     return;
   }
   $("list").replaceChildren(el("p", "Načítavam…", "note"));
-  scrollTo(0, 0);
+  scrollFiles(0);
   try {
     const loaded = await (place.depth ? loadFolder(place) : loadSources());
     if (token !== loadToken) return;
@@ -468,6 +488,7 @@ async function showPlace(next, { cached = false } = {}) {
     renderEntries();
   } catch (error) {
     if (token !== loadToken) return;
+    loadFailed = true;
     if (error instanceof KodiError) {
       showNote("Kodi tento priečinok neotvorilo.",
         "Skontrolujte, či je zdieľaný disk zapnutý. Ak vyžaduje heslo, otvorte ho najprv raz priamo v Kodi a heslo uložte.", true);
@@ -475,6 +496,30 @@ async function showPlace(next, { cached = false } = {}) {
       showNote("Kodi neodpovedá.", "Skontrolujte, či je zapnuté a v rovnakej sieti.", true);
     }
   }
+}
+
+const bothColumns = matchMedia("(min-width: 52rem)");
+const filesShown = () => bothColumns.matches || document.body.dataset.view === "files";
+function scrollFiles(top) {
+  if (filesShown()) scrollTo(0, top);
+  else scrolls.files = top;
+}
+
+// How far a file was watched changes when it stops playing. Kodi needs a moment to save it.
+function refreshWatched(file) {
+  setTimeout(async () => {
+    const holdsFile = ({ entries }) => entries.some((group) => group.items.some((item) => item.path === file));
+    for (const [key, folder] of visited) if (holdsFile(folder)) visited.delete(key);
+    if (place.media !== "video" || loadFailed || !holdsFile({ entries })) return;
+    const token = loadToken;
+    try {
+      const loaded = await loadFolder(place);
+      if (token !== loadToken) return;
+      entries = loaded;
+      visited.set(placeKey(place), { entries, scroll: 0 });
+      renderEntries();
+    } catch { /* The list stays as it was. */ }
+  }, 1500);
 }
 
 function showNote(title, text, retry) {
@@ -556,7 +601,10 @@ function openFolder({ path, label, media }) {
 }
 
 $("up").addEventListener("click", () => history.back());
-window.addEventListener("popstate", ({ state }) => showPlace(state ?? ROOT, { cached: true }));
+window.addEventListener("popstate", ({ state }) => {
+  if (document.body.dataset.view === "remote") showView("files"); // don't change folders unseen
+  showPlace(state ?? ROOT, { cached: true });
+});
 $("filter").addEventListener("input", renderEntries);
 
 function playFile(item) {
@@ -678,7 +726,7 @@ async function reconnect() {
       ws.close();
     } else {
       useSocket(ws, address);
-      if (!entries.length) showPlace(place);
+      if (!entries.length || loadFailed) showPlace(place);
     }
   } catch {
     showOffline(true);
@@ -687,8 +735,14 @@ async function reconnect() {
   connecting = false;
 }
 
+let hiddenSince = 0;
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) return;
+  if (document.hidden) {
+    hiddenSince = Date.now();
+    return;
+  }
+  // A phone cuts the connection while it sleeps, often without telling the page.
+  if (socket && Date.now() - hiddenSince > 5000) dropSocket();
   if (socket) refresh();
   else reconnect();
 });
@@ -848,7 +902,11 @@ for (const option of document.querySelectorAll("[name=theme]")) {
 }
 for (const dialog of document.querySelectorAll("dialog")) {
   // A tap beside the sheet closes it.
-  dialog.addEventListener("click", ({ target }) => { if (target === dialog) dialog.close(""); });
+  dialog.addEventListener("click", ({ target, clientX, clientY }) => {
+    const box = dialog.getBoundingClientRect();
+    const inside = clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
+    if (target === dialog && !inside) dialog.close("");
+  });
 }
 
 /* ---------- Views ---------- */
@@ -871,7 +929,6 @@ function showView(view) {
 
 // There is one player. It lives at the top of the remote; while only the files are on
 // the screen, it waits inside the small bar at the bottom.
-const bothColumns = matchMedia("(min-width: 52rem)");
 function placePlayer() {
   const beside = document.body.dataset.view === "files" && !bothColumns.matches;
   if (beside) $("mini-more").firstElementChild.append($("player"));
@@ -891,14 +948,11 @@ let swipe = null;
 $("mini").addEventListener("pointerdown", ({ target, clientY }) => {
   swipe = target.closest("input, select") ? null : { y: clientY, moved: false };
 });
-window.addEventListener("pointermove", ({ clientY }) => {
-  if (!swipe || swipe.moved || Math.abs(clientY - swipe.y) < 28) return;
+window.addEventListener("pointermove", ({ clientY, buttons }) => {
+  if (!swipe || !buttons || swipe.moved || Math.abs(clientY - swipe.y) < 28) return;
   swipe.moved = true;
   openMini(clientY < swipe.y);
 });
-for (const type of ["pointerup", "pointercancel"]) {
-  window.addEventListener(type, () => setTimeout(() => { swipe = null; })); // after the click
-}
 $("mini").addEventListener("click", (event) => {
   if (swipe?.moved) event.stopPropagation(); // the end of a swipe is not a tap on a button
   swipe = null;

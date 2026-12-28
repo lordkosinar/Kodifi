@@ -290,3 +290,40 @@ test("the small player beside the files grows into the whole one", async () => {
   await page.setViewportSize({ width: 1200, height: 800 });
   await page.locator("#remote #player").waitFor();
 });
+
+test("an unreadable picture name does not break the connection", async () => {
+  kodi.state.art = { thumb: "image://video@smb%3a%2f%2fNAS%2fp%F8%EDb%ECh.avi/" };
+  kodi.state.playing = "smb://NAS/Video/film.avi";
+  await page.locator("#title", { hasText: "film.avi" }).waitFor();
+  await page.waitForTimeout(1300);
+  assert.ok(await page.locator("#offline").isHidden());
+});
+
+test("offers to resume a file that was stopped a moment ago", async () => {
+  await files();
+  await row("Filmy na NAS").click();
+  await row("Sintel").click();
+  await page.locator("#mini-title").waitFor();
+  kodi.folders["smb://NAS/Video/"].find((file) => file.label.startsWith("Sintel")).resume = { position: 600, total: 5400 };
+  kodi.state.playing = null;
+  await row("pozreté do 10:00").click();
+  await button("Pokračovať od 10:00").waitFor();
+});
+
+test("a folder that failed to open loads by itself once Kodi is back", async () => {
+  await files();
+  kodi.state.silent = true;
+  await row("Filmy na NAS").click();
+  await page.getByText("Kodi neodpovedá.", { exact: true }).waitFor({ timeout: 15000 });
+  kodi.state.silent = false;
+  await row("Big Buck Bunny").waitFor();
+});
+
+test("a tap inside a sheet keeps it open and a tap beside it closes it", async () => {
+  await button("Nastavenia").click();
+  const box = await page.locator("#settings").boundingBox();
+  await page.mouse.click(box.x + 8, box.y + box.height / 2);
+  assert.ok(await page.locator("#settings").isVisible());
+  await page.mouse.click(box.x + 50, box.y - 40);
+  await page.locator("#settings").waitFor({ state: "hidden" });
+});
