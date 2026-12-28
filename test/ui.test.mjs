@@ -214,7 +214,7 @@ test("lets the person choose even when there is only one Kodi", async () => {
   assert.equal(await savedHost(), "192.168.0.200");
 });
 
-test("finds every Kodi, lists each once and switches between them in the settings", async () => {
+test("finds every Kodi, lists each once and lets the person leave for another", async () => {
   await close();
   await open({ saved: false });
   // The first one also answers to a common name, which must not end the search.
@@ -230,15 +230,12 @@ test("finds every Kodi, lists each once and switches between them in the setting
   await page.locator("#device", { hasText: "Spálňa" }).waitFor();
 
   await button("Nastavenia").click();
-  assert.deepEqual(await page.locator("#saved b").allTextContents(), ["Detská izba", "Obývačka"]);
-  await page.locator("#saved .device", { hasText: "Obývačka" }).click();
-  await page.locator("#device", { hasText: "Obývačka" }).waitFor();
-  await button("OK").waitFor();
-
-  await button("Nastavenia").click();
-  await button("Hľadať zariadenia v sieti").click();
-  await page.getByText("Našli sa 3 zariadenia.").waitFor();
-  await page.locator("#found .device[aria-current]", { hasText: "Obývačka" }).click();
+  await button("Odhlásiť sa").click();
+  await page.locator("#device", { hasText: "Nepripojené" }).waitFor();
+  assert.equal(await savedHost(), null);
+  await page.getByText("Našli sa 3 zariadenia.").waitFor(); // it searches again by itself
+  await device("Detská izba").click();
+  await page.locator("#device", { hasText: "Detská izba" }).waitFor();
   await button("OK").waitFor();
 });
 
@@ -289,7 +286,7 @@ test("switches between light, dark and the look of the system", async () => {
   await choose("Svetlý");
   assert.equal(await theme(), "light");
   await button("Nastavenia").click();
-  await button("Hľadať zariadenia v sieti").click();
+  await button("Odhlásiť sa").click();
   await page.getByText("Pripojte sa ku Kodi").waitFor();
   assert.ok(await page.locator("#settings").isHidden());
 });
@@ -393,6 +390,27 @@ test("the header is the same on every screen and stays when scrolling", async ()
   assert.equal(await header(), remote);
   assert.ok(await page.locator("#up").evaluate((up) => up.getBoundingClientRect().top >= document.querySelector("#top").offsetHeight));
   await button("Nastavenia").click();
-  await button("Hľadať zariadenia v sieti").click();
-  assert.equal(await header(), remote);
+  await button("Odhlásiť sa").click();
+  assert.equal((await header()).split(',"device"')[0], remote.split(',"device"')[0]);
+});
+
+test("after leaving, a reload stays disconnected", async () => {
+  await close();
+  const address = await open({ saved: false });
+  await page.getByLabel("Alebo zadajte adresu Kodi").fill(address);
+  await button("Pripojiť").click();
+  await button("OK").waitFor();
+  await files();
+  await row("Filmy na NAS").click();
+  await row("Big Buck Bunny").click();
+  await page.locator("#mini-title").waitFor();
+  await button("Nastavenia").click();
+  await button("Odhlásiť sa").click();
+  await page.getByText("Pripojte sa ku Kodi").waitFor();
+  await page.waitForTimeout(1500);
+  assert.ok(await page.locator("#offline").isHidden());
+  await page.reload();
+  await page.getByText("Pripojte sa ku Kodi").waitFor();
+  assert.ok(await page.locator("#player").isHidden());
+  assert.ok(kodi.state.playing); // the film keeps playing on the TV
 });

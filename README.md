@@ -17,7 +17,7 @@ Do Kodi netreba nič inštalovať. Stránka sa načíta z internetu a potom sa s
 2. Na zariadení v rovnakej sieti otvorte Kodifi v Safari.
 3. Stlačte **Nájsť Kodi v sieti** a ak sa prehliadač opýta, povoľte prístup k miestnej sieti. Zo zoznamu vyberte zariadenie. Ak sa Kodi nenájde, zadajte jeho adresu.
 
-Kodifi si zariadenie zapamätá. Ak ich máte viac, prepnete ich v nastaveniach. Svetlý alebo tmavý vzhľad sa prepína v nastaveniach vpravo hore. Na mobile si stránku môžete pridať na plochu.
+Kodifi si zariadenie zapamätá. Na iné prejdete cez Odhlásiť sa v nastaveniach. Svetlý alebo tmavý vzhľad sa prepína v nastaveniach vpravo hore. Na mobile si stránku môžete pridať na plochu.
 
 ## Čo treba vedieť
 
