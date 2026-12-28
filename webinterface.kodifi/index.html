@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#231a2b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kodifi">
+<title>Kodifi</title>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-view="remote">
+<svg hidden>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 5h4.2v14H6zM13.8 5H18v14h-4.2z" fill="currentColor"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" fill="currentColor"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5v14l-10-7zM5 5h2.6v14H5z" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5v14l10-7zM16.4 5H19v14h-2.6z" fill="currentColor"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M10 6l-5 5 5 5M5.5 11H15a4 4 0 0 1 0 8h-3"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5.5v-5h-5v5H4z"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 6h6l2 2.5h9V18.5h-17z"/></symbol>
+  <symbol id="i-network" viewBox="0 0 24 24"><path d="M9 4h6v5H9zM3 15h6v5H3zM15 15h6v5h-6zM12 9v3M6 15v-3h12v3"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="M3.5 5.5h17v13h-17zM10 9.2v5.6l4.8-2.8z"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17.5V5.5l10-2v12M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></symbol>
+  <symbol id="i-picture" viewBox="0 0 24 24"><path d="M3.5 5h17v14h-17zM4 17l5-5.5 4 4 2.5-2.5 4.5 4.5M15.5 9.5h.01"/></symbol>
+  <symbol id="i-remote" viewBox="0 0 24 24"><path d="M7.5 3h9v18h-9zM12 7.5h.01M10.5 13h3M10.5 16.5h3"/></symbol>
+</svg>
+
+<p id="offline" role="alert" hidden></p>
+
+<main>
+  <section id="files" aria-label="Súbory">
+    <header>
+      <button id="up" class="icon" aria-label="O úroveň vyššie" hidden><svg><use href="#i-chevron"/></svg></button>
+      <h1 id="folder">Súbory</h1>
+      <button id="play-all" hidden>Prehrať všetko</button>
+    </header>
+    <input id="filter" type="search" placeholder="Hľadať v priečinku" aria-label="Hľadať v priečinku" autocomplete="off" hidden>
+    <div id="list" aria-live="polite"></div>
+  </section>
+
+  <section id="remote" aria-label="Ovládač">
+    <div id="now">
+      <img id="art" alt="" hidden>
+      <div>
+        <h2 id="title">Nič sa neprehráva</h2>
+        <p id="subtitle"></p>
+      </div>
+    </div>
+    <div id="playing" hidden>
+      <div id="progress">
+        <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Pozícia prehrávania">
+        <div class="times"><span id="elapsed"></span><span id="total"></span></div>
+      </div>
+      <div class="transport">
+        <button class="icon" data-act="prev" aria-label="Predchádzajúce"><svg><use href="#i-prev"/></svg></button>
+        <button class="skip" data-act="rewind" aria-label="Späť o 30 sekúnd">−30 s</button>
+        <button class="icon main" data-act="toggle" aria-label="Pozastaviť"><svg><use href="#i-pause"/></svg></button>
+        <button class="skip" data-act="forward" aria-label="Dopredu o 30 sekúnd">+30 s</button>
+        <button class="icon" data-act="next" aria-label="Nasledujúce"><svg><use href="#i-next"/></svg></button>
+      </div>
+      <div class="tracks">
+        <label id="audio-wrap" hidden>Zvuk <select id="audio"></select></label>
+        <label id="subs-wrap" hidden>Titulky <select id="subs"></select></label>
+        <button data-act="stop"><svg><use href="#i-stop"/></svg>Zastaviť</button>
+      </div>
+    </div>
+
+    <div class="pad-area">
+      <div class="pad">
+        <div class="ring">
+          <button data-key="Up" aria-label="Hore"><svg><use href="#i-chevron"/></svg></button>
+          <button data-key="Right" aria-label="Doprava"><svg><use href="#i-chevron"/></svg></button>
+          <button data-key="Left" aria-label="Doľava"><svg><use href="#i-chevron"/></svg></button>
+          <button data-key="Down" aria-label="Dole"><svg><use href="#i-chevron"/></svg></button>
+        </div>
+        <button class="ok" data-key="Select">OK</button>
+      </div>
+      <div class="keys">
+        <button data-key="Back"><svg><use href="#i-back"/></svg>Späť</button>
+        <button data-key="Home"><svg><use href="#i-home"/></svg>Domov</button>
+        <button data-key="Menu"><svg><use href="#i-menu"/></svg>Ponuka</button>
+      </div>
+    </div>
+
+    <div class="volume">
+      <button id="mute" class="icon" aria-label="Stlmiť zvuk" aria-pressed="false"><svg><use href="#i-sound"/></svg></button>
+      <input id="volume" type="range" min="0" max="100" value="0" aria-label="Hlasitosť">
+      <output id="volume-value" for="volume"></output>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div id="mini" hidden>
+    <button id="mini-title"></button>
+    <button class="icon" data-act="toggle" aria-label="Pozastaviť"><svg><use href="#i-pause"/></svg></button>
+  </div>
+  <nav>
+    <button data-tab="remote" aria-current="page"><svg><use href="#i-remote"/></svg>Ovládač</button>
+    <button data-tab="files"><svg><use href="#i-folder"/></svg>Súbory</button>
+  </nav>
+</footer>
+
+<dialog id="resume" aria-labelledby="resume-title">
+  <form method="dialog">
+    <h2 id="resume-title"></h2>
+    <button value="resume" id="resume-yes" class="primary"></button>
+    <button value="start">Prehrať od začiatku</button>
+    <button value="">Zrušiť</button>
+  </form>
+</dialog>
+<p id="toast" role="status"></p>
+<script src="app.js"></script>
+</body>
+</html>
