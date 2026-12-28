@@ -22,7 +22,7 @@ Kodifi si adresu zapamätá. Na mobile si stránku môžete pridať na plochu.
 
 ## Čo treba vedieť
 
-- Safari pustí k zariadeniam v domácej sieti len stránku s `http://`, Chrome len s `https://`. Preto sú adresy dve. Spojenie z iPhonu zatiaľ nie je overené na skutočnom Kodi.
+- Safari pustí k zariadeniam v domácej sieti len stránku s `http://`, Chrome len s `https://`. Preto sú adresy dve.
 - Adresu prekladá verejná služba sslip.io. Vlastná doména sa nastaví v súbore `docs/CNAME`.
 - Kodi sprístupní na diaľku iba priečinky, ktoré má pridané ako zdroj (*Videos → Files → Add videos…*).
 - Nastavenie z kroku 1 dovolí ovládať Kodi komukoľvek vo vašej sieti bez hesla. Port 9090 preto neotvárajte do internetu.
