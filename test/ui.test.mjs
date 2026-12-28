@@ -321,9 +321,26 @@ test("a folder that failed to open loads by itself once Kodi is back", async () 
 
 test("a tap inside a sheet keeps it open and a tap beside it closes it", async () => {
   await button("Nastavenia").click();
+  await page.waitForTimeout(500); // it is still rising
   const box = await page.locator("#settings").boundingBox();
   await page.mouse.click(box.x + 8, box.y + box.height / 2);
   assert.ok(await page.locator("#settings").isVisible());
   await page.mouse.click(box.x + 50, box.y - 40);
   await page.locator("#settings").waitFor({ state: "hidden" });
+});
+
+test("always shows which device it is connected to", async () => {
+  await page.locator("#device", { hasText: "Obývačka" }).click();
+  const info = page.locator("#settings dl");
+  for (const text of ["Pripojené", "Obývačka", "192.168.1.20", "LibreELEC", "21.2"]) await info.getByText(text).waitFor();
+  await button("Hotovo").click();
+  kodi.state.name = "Veľmi dlhý názov prehrávača v obývacej izbe";
+  await button("Nastavenia").click();
+  await page.locator("#device", { hasText: "Veľmi dlhý" }).waitFor();
+  await button("Hotovo").click();
+  const box = await page.locator("#device").boundingBox();
+  assert.ok(box.x + box.width < 390 - 44, `${box.x + box.width}`);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  kodi.stop();
+  await page.locator("#info-state", { hasText: "Kodi neodpovedá" }).waitFor({ state: "attached" });
 });

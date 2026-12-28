@@ -70,6 +70,10 @@ export function createMock({ sources = true } = {}) {
     },
     "Playlist.Clear": () => { state.playlist = []; return "OK"; },
     "Playlist.Add": ({ item }) => { state.playlist.push(...[item].flat().map((i) => i.file)); return "OK"; },
+    "XBMC.GetInfoLabels": ({ labels }) => Object.fromEntries(labels.map((label) => [label, {
+      "System.FriendlyName": state.name ?? "Obývačka", "System.OSVersionInfo": "LibreELEC (official): 12.0.2 (kernel: Linux 6.6.71)",
+      "System.BuildVersion": "21.2 (21.2.0) Git:20250115-5bd6a0ee25", "Network.IPAddress": "192.168.1.20",
+    }[label] ?? ""])),
     "Settings.GetSettingValue": () => ({ value: "Obývačka" }),
     "Application.SetVolume": ({ volume }) => (state.volume = volume),
     "Application.SetMute": () => (state.muted = !state.muted),

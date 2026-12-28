@@ -694,11 +694,31 @@ function useSocket(ws, address) {
   };
   showOffline(false);
   refresh();
+  loadDevice();
+  setTimeout(loadDevice, 3000); // Kodi looks up its system only after the first question
+}
+
+/* What the page is connected to, for the header and the settings. */
+async function loadDevice() {
+  const asked = socket;
+  const names = ["System.FriendlyName", "System.OSVersionInfo", "System.BuildVersion", "Network.IPAddress"];
+  try {
+    const labels = await rpc("XBMC.GetInfoLabels", { labels: names });
+    if (socket !== asked) return;
+    const [name, system, version, ip] = names.map((label) => labels[label]);
+    const address = host.replace(/:\d+$/, "");
+    $("device").firstElementChild.textContent = name || address;
+    $("info-name").textContent = name || "–";
+    $("info-ip").textContent = /^[\d.]+$/.test(address) ? address : ip || address;
+    $("info-os").textContent = system?.replace(/ \(kernel.*/, "") || "–";
+    $("info-version").textContent = version?.split(" ")[0] || "–";
+  } catch { /* The connection itself is watched elsewhere. */ }
 }
 
 function showOffline(offline) {
   $("offline").hidden = !offline;
   document.body.classList.toggle("connected", !offline);
+  $("info-state").textContent = offline ? "Kodi neodpovedá" : "Pripojené";
 }
 
 function dropSocket() {
@@ -890,10 +910,13 @@ $("wrong-browser").hidden = !(/Chrom(e|ium)\//.test(navigator.userAgent) && !isS
 
 /* ---------- Settings ---------- */
 
-$("open-settings").addEventListener("click", () => {
-  document.querySelector(`[name=theme][value=${chosenTheme()}]`).checked = true;
-  $("settings").showModal();
-});
+for (const button of document.querySelectorAll("[data-open=settings]")) {
+  button.addEventListener("click", () => {
+    document.querySelector(`[name=theme][value=${chosenTheme()}]`).checked = true;
+    if (socket) loadDevice();
+    $("settings").showModal();
+  });
+}
 for (const option of document.querySelectorAll("[name=theme]")) {
   option.addEventListener("change", () => {
     localStorage.setItem(THEME_KEY, option.value);

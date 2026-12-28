@@ -9,10 +9,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Kodifi</title>
-<link rel="icon" href="icon.png?v=6">
-<link rel="apple-touch-icon" href="icon.png?v=6">
-<script src="theme.js?v=6"></script>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="icon" href="icon.png?v=7">
+<link rel="apple-touch-icon" href="icon.png?v=7">
+<script src="theme.js?v=7"></script>
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body data-view="connect">
 <svg hidden>
@@ -44,9 +44,9 @@
 </svg>
 
 <header id="top">
-  <img src="logo.svg?v=6" alt="" width="32" height="32">
-  <b>Kodifi</b>
-  <button id="open-settings" class="icon" aria-label="Nastavenia"><svg><use href="#i-settings"/></svg></button>
+  <div><img src="logo.svg?v=7" alt="" width="32" height="32"><b>Kodifi</b></div>
+  <button id="device" data-open="settings"><span>Pripájam…</span></button>
+  <button class="icon" data-open="settings" aria-label="Nastavenia"><svg><use href="#i-settings"/></svg></button>
 </header>
 
 <div id="offline" role="alert" hidden>
@@ -55,7 +55,7 @@
 </div>
 
 <div id="connect">
-  <img src="logo.svg?v=6" alt="" width="76" height="76">
+  <img src="logo.svg?v=7" alt="" width="76" height="76">
   <h1>Pripojte sa ku Kodi</h1>
   <p id="wrong-browser" class="notice" hidden>Chrome z tejto stránky k zariadeniam v domácej sieti nepustí. Otvorte Kodifi v Safari.</p>
   <button id="find" class="primary">Nájsť Kodi v sieti</button>
@@ -179,11 +179,21 @@
         <label><input type="radio" name="theme" value="system">Podľa systému</label>
       </div>
     </fieldset>
+    <section aria-labelledby="info-title">
+      <h3 id="info-title">Pripojenie</h3>
+      <dl>
+        <div><dt>Stav</dt><dd id="info-state">–</dd></div>
+        <div><dt>Zariadenie</dt><dd id="info-name">–</dd></div>
+        <div><dt>IP adresa</dt><dd id="info-ip">–</dd></div>
+        <div><dt>Systém</dt><dd id="info-os">–</dd></div>
+        <div><dt>Verzia Kodi</dt><dd id="info-version">–</dd></div>
+      </dl>
+    </section>
     <button data-open="connect"><svg><use href="#i-network"/></svg>Zmeniť pripojenie ku Kodi</button>
     <button class="primary">Hotovo</button>
   </form>
 </dialog>
 <p id="toast" role="status"></p>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
