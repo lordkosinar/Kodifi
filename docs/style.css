@@ -32,14 +32,37 @@ main { flex: 1; min-height: 0; display: grid; }
 section { min-width: 0; min-height: 0; overflow-y: auto; padding: max(1rem, env(safe-area-inset-top)) 1rem 1rem; }
 body[data-view=remote] #files, body[data-view=files] #remote { display: none; }
 
-#offline { padding: .75rem 1rem; padding-top: max(.75rem, env(safe-area-inset-top)); background: var(--lamp); color: var(--on-lamp); font-weight: 500; }
+#offline { display: flex; align-items: center; gap: 1rem; padding: .5rem 1rem; padding-top: max(.5rem, env(safe-area-inset-top)); background: var(--lamp); color: var(--on-lamp); font-weight: 500; }
+#offline p { flex: 1; }
+#offline button { background: var(--on-lamp); color: var(--lamp); }
+.primary { background: var(--lamp); color: var(--on-lamp); font-weight: 600; }
+
+/* Connection */
+#connect { flex: 1; overflow-y: auto; width: 100%; max-width: 28rem; margin: 0 auto; padding: max(2rem, env(safe-area-inset-top)) 1rem 2rem; }
+#connect img { display: block; border-radius: 1rem; margin-bottom: 1rem; }
+#connect h1 { margin-bottom: 1.25rem; }
+#connect h2 { margin: 2rem 0 .25rem; font-size: 1rem; }
+#connect > p { color: var(--quiet); }
+#connect strong { color: var(--text); font-weight: 600; }
+#connect > p + p { margin-top: .5rem; }
+#connect .notice { margin-bottom: 1.25rem; padding: .875rem 1rem; border-radius: .75rem; background: var(--seat); color: var(--text); }
+#find, #found button { width: 100%; min-height: 3.25rem; }
+#connect-status:not(:empty) { margin-top: .75rem; }
+#found { display: grid; gap: .5rem; margin-top: .5rem; }
+#address { margin-top: 1.25rem; }
+#address div { display: flex; gap: .5rem; margin-top: .375rem; }
+#address input { flex: 1; min-width: 0; height: 2.75rem; padding: 0 1rem; border: 0; border-radius: .75rem; background: var(--seat); }
+#address input::placeholder { color: var(--quiet); opacity: 1; }
+#cancel-connect { margin-top: 1.5rem; }
+body[data-view=connect] :is(main, footer, #offline), body:not([data-view=connect]) #connect { display: none; }
 
 /* Remote */
 #remote { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; }
 #remote > * { width: 100%; max-width: 26rem; }
 #now { display: flex; align-items: center; gap: 1rem; min-height: 3.5rem; }
 #now h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-#art { width: 3.5rem; height: 3.5rem; object-fit: cover; border-radius: .5rem; background: var(--seat); }
+#now > div { flex: 1; min-width: 0; }
+#now .icon { align-self: flex-start; margin-right: -.625rem; color: var(--quiet); }
 #subtitle { color: var(--quiet); }
 .times { display: flex; justify-content: space-between; color: var(--quiet); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .transport { display: flex; align-items: center; justify-content: space-between; margin: .25rem 0 .75rem; }
@@ -115,7 +138,6 @@ dialog { width: min(24rem, calc(100% - 2rem)); margin: auto; padding: 1.25rem; b
 dialog::backdrop { background: #120c17b3; }
 dialog form { display: grid; gap: .5rem; }
 dialog h2 { margin-bottom: .75rem; }
-dialog .primary { background: var(--lamp); color: var(--on-lamp); font-weight: 600; }
 #toast { position: fixed; left: 50%; bottom: calc(8rem + env(safe-area-inset-bottom)); translate: -50% 0; width: max-content; max-width: calc(100% - 2rem); padding: .75rem 1rem; border-radius: .75rem; background: var(--text); color: var(--room); font-weight: 500; visibility: hidden; }
 #toast.show { visibility: visible; }
 

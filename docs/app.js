@@ -2,25 +2,62 @@
 
 const $ = (id) => document.getElementById(id);
 
-/* ---------- Kodi JSON-RPC ---------- */
+/* ---------- Kodi JSON-RPC over its WebSocket ---------- */
 
 class KodiError extends Error {}
 
+const PORT = 9090;
+let socket = null; // the open connection, or null
 let rpcId = 0;
+const pending = new Map(); // first request id of a batch -> { resolve, reject, timer }
+
+const withPort = (host) => (/:\d+$/.test(host) ? host : `${host}:${PORT}`);
+
+// Opens a connection and resolves once Kodi accepts it.
+function openSocket(host, timeout) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://${withPort(host)}/jsonrpc`); // throws where the browser forbids it
+    const timer = setTimeout(() => ws.close(), timeout);
+    ws.onopen = () => {
+      clearTimeout(timer);
+      ws.onclose = null;
+      resolve(ws);
+    };
+    ws.onclose = () => {
+      clearTimeout(timer);
+      reject(new Error("closed"));
+    };
+  });
+}
 
 // Sends one or more [method, params] calls in a single request and resolves to
 // their responses in the same order.
-async function send(calls, timeout) {
+function send(calls, timeout) {
   const batch = calls.map(([method, params]) => ({ jsonrpc: "2.0", id: ++rpcId, method, params }));
-  const response = await fetch("/jsonrpc", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(batch),
-    signal: AbortSignal.timeout(timeout),
+  const key = batch[0].id;
+  return new Promise((resolve, reject) => {
+    if (!socket) throw new Error("not connected");
+    const timer = setTimeout(() => {
+      pending.delete(key);
+      reject(new Error("timeout"));
+    }, timeout);
+    pending.set(key, { timer, reject, resolve: (replies) => resolve(batch.map((c) => replies.find((r) => r.id === c.id))) });
+    socket.send(JSON.stringify(batch));
   });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const byId = new Map((await response.json()).map((r) => [r.id, r]));
-  return batch.map((call) => byId.get(call.id));
+}
+
+function receive({ data }) {
+  const message = JSON.parse(data);
+  if (!Array.isArray(message)) {
+    refreshSoon(); // Kodi announces changes on its own, such as a new file starting
+    return;
+  }
+  const key = Math.min(...message.map((reply) => reply.id));
+  const request = pending.get(key);
+  if (!request) return;
+  pending.delete(key);
+  clearTimeout(request.timer);
+  request.resolve(message);
 }
 
 async function rpc(method, params = {}, timeout = 10000) {
@@ -97,7 +134,7 @@ function setRange(input, value) {
 
 const PLAYER_PROPS = ["speed", "time", "totaltime", "canseek", "audiostreams", "currentaudiostream",
   "subtitles", "currentsubtitle", "subtitleenabled"];
-const ITEM_PROPS = ["title", "artist", "showtitle", "season", "episode", "thumbnail", "file"];
+const ITEM_PROPS = ["title", "artist", "showtitle", "season", "episode", "file"];
 
 let player = null; // { id, type, total, file, canSeek } while something plays
 let seeking = false;
@@ -112,6 +149,7 @@ function refreshSoon() {
 }
 
 async function refresh() {
+  if (!socket) return;
   if (refreshing) {
     refreshAgain = true;
     return;
@@ -137,10 +175,8 @@ async function refresh() {
     } else {
       showIdle();
     }
-    $("offline").hidden = true;
   } catch {
-    $("offline").textContent = "Kodi neodpovedá. Skontrolujte, či je zapnuté a v rovnakej sieti.";
-    $("offline").hidden = false;
+    socket?.close(); // silent for too long; closing it starts a new connection
   }
   refreshing = false;
   const delay = refreshAgain ? 100 : 1000;
@@ -148,15 +184,10 @@ async function refresh() {
   if (!document.hidden) refreshTimer = setTimeout(refresh, delay);
 }
 
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refresh();
-});
-
 function showIdle() {
   player = null;
   $("title").textContent = "Nič sa neprehráva";
   $("subtitle").textContent = "Vyberte si niečo v súboroch.";
-  $("art").hidden = true;
   $("playing").hidden = true;
   $("mini").hidden = true;
   markPlaying();
@@ -181,7 +212,6 @@ function showPlayer(current, props, item) {
   $("mini-title").textContent = title;
   $("mini").hidden = false;
   $("playing").hidden = false;
-  showArt(item.thumbnail);
 
   const playing = props.speed !== 0;
   for (const button of document.querySelectorAll("[data-act=toggle]")) {
@@ -210,16 +240,6 @@ function showPlayer(current, props, item) {
 
   markPlaying();
 }
-
-function showArt(thumbnail) {
-  const art = $("art");
-  const src = thumbnail?.startsWith("image://") ? `/image/${encodeURIComponent(thumbnail)}` : "";
-  if (art.dataset.src === src) return;
-  art.dataset.src = src;
-  art.hidden = true;
-  if (src) art.src = src;
-}
-$("art").addEventListener("load", () => { $("art").hidden = !$("art").dataset.src; });
 
 const languages = new Intl.DisplayNames(["sk"], { type: "language", fallback: "none" });
 function trackName(track) {
@@ -569,6 +589,223 @@ function playList(first) {
 }
 $("play-all").addEventListener("click", () => playList());
 
+/* ---------- Connection ---------- */
+
+const HOST_KEY = "kodifi.host";
+const COMMON_NAMES = ["kodi.local", "libreelec.local", "coreelec.local", "osmc.local"];
+const COMMON_NETWORKS = ["192.168.1", "192.168.0", "192.168.88", "192.168.100", "192.168.50", "192.168.2",
+  "192.168.10", "192.168.178", "10.0.0", "10.0.1"];
+
+let host = localStorage.getItem(HOST_KEY) ?? "";
+let connecting = false;
+let retryTimer;
+let attempt = 0; // the latest search or first connection; older ones give up
+
+// Chrome asks the person before a page may reach the home network.
+async function localNetworkPermission() {
+  try {
+    return await navigator.permissions.query({ name: "local-network" });
+  } catch {
+    return null; // this browser has no such permission
+  }
+}
+
+function useSocket(ws, address) {
+  dropSocket();
+  host = address;
+  localStorage.setItem(HOST_KEY, host);
+  socket = ws;
+  ws.onmessage = receive;
+  ws.onclose = () => {
+    dropSocket();
+    $("offline").hidden = false;
+    retryTimer = setTimeout(reconnect, 1000);
+  };
+  $("offline").hidden = true;
+  refresh();
+}
+
+function dropSocket() {
+  clearTimeout(retryTimer);
+  if (!socket) return;
+  socket.onclose = null;
+  socket.onmessage = null;
+  socket.close();
+  socket = null;
+  for (const { reject, timer } of pending.values()) {
+    clearTimeout(timer);
+    reject(new Error("connection lost"));
+  }
+  pending.clear();
+}
+
+async function reconnect() {
+  clearTimeout(retryTimer);
+  if (socket || connecting || !host || document.hidden) return;
+  connecting = true;
+  const address = host;
+  try {
+    const ws = await openSocket(address, 5000);
+    if (socket || address !== host) {
+      ws.close();
+    } else {
+      useSocket(ws, address);
+      if (!entries.length) showPlace(place);
+    }
+  } catch {
+    $("offline").hidden = false;
+    retryTimer = setTimeout(reconnect, 3000);
+  }
+  connecting = false;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  if (socket) refresh();
+  else reconnect();
+});
+
+// A first connection made by the person, by address or from the search.
+async function connectTo(address) {
+  const current = ++attempt;
+  $("find").disabled = false;
+  $("found").replaceChildren();
+  $("connect-status").textContent = `Pripájam sa na ${address}…`;
+  try {
+    // Leave time to answer the browser's question about the home network.
+    const permission = await localNetworkPermission();
+    const ws = await openSocket(address, permission?.state === "prompt" ? 60000 : 8000);
+    if (current !== attempt) return void ws.close();
+    useSocket(ws, address);
+    $("connect-status").textContent = "";
+    visited.clear();
+    history.replaceState(ROOT, "");
+    showPlace(ROOT);
+    showView("remote");
+  } catch {
+    if (current === attempt) $("connect-status").textContent = await whyNot(`Na adrese ${address} sa Kodi neozvalo. Skontrolujte adresu a nastavenie nižšie.`);
+  }
+}
+
+async function whyNot(otherwise) {
+  const permission = await localNetworkPermission();
+  return permission?.state === "denied"
+    ? "Prehliadač má pre túto stránku zakázaný prístup k miestnej sieti. Povoľte ho v nastaveniach stránky (ikona vedľa adresy) a skúste znova."
+    : otherwise;
+}
+
+// Kodi's port answers a plain web request too, which is a quick way to notice it.
+async function answers(address, timeout) {
+  try {
+    await fetch(`http://${withPort(address)}/`, {
+      mode: "no-cors", cache: "no-store", targetAddressSpace: "local", signal: AbortSignal.timeout(timeout),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Brings up the browser's question, if there is one, before the search is timed.
+async function askForLocalNetwork() {
+  const permission = await localNetworkPermission();
+  if (permission?.state !== "prompt") return;
+  const answered = new Promise((resolve) => { permission.onchange = resolve; });
+  await Promise.race([answered, answers(`${COMMON_NETWORKS[0]}.1`, 60000)]);
+  permission.onchange = null;
+}
+
+// Other devices can use the same port, so make sure it is really Kodi.
+async function identify(address) {
+  let ws;
+  try {
+    ws = await openSocket(address, 4000);
+  } catch {
+    return null;
+  }
+  const reply = new Promise((resolve) => {
+    setTimeout(resolve, 4000, null);
+    ws.onclose = () => resolve(null);
+    ws.onmessage = ({ data }) => {
+      const message = JSON.parse(data);
+      if (message.id === "name") resolve(message);
+    };
+  }).catch(() => null);
+  ws.send(JSON.stringify({ jsonrpc: "2.0", id: "name", method: "Settings.GetSettingValue", params: { setting: "services.devicename" } }));
+  const message = await reply;
+  ws.onclose = null;
+  ws.close();
+  return message && { address, name: message.result?.value || "Kodi" };
+}
+
+async function searchGroup(addresses, timeout) {
+  const hits = await Promise.all(addresses.map(async (address) => ((await answers(address, timeout)) ? address : null)));
+  return (await Promise.all(hits.filter(Boolean).map(identify))).filter(Boolean);
+}
+
+async function findKodi() {
+  const current = ++attempt;
+  const status = $("connect-status");
+  $("find").disabled = true;
+  $("found").replaceChildren();
+  status.textContent = "Hľadám Kodi…";
+  await askForLocalNetwork();
+  if (current !== attempt) return;
+
+  const known = /^(\d+\.\d+\.\d+)\.\d+/.exec($("host").value.trim() || host)?.[1];
+  const networks = [...new Set([known, ...COMMON_NETWORKS].filter(Boolean))];
+  const found = await searchGroup(COMMON_NAMES, 2000);
+  for (const network of networks) {
+    if (found.length) break;
+    if (current !== attempt) return;
+    status.textContent = `Hľadám Kodi v sieti ${network}.x…`;
+    for (const start of [1, 128]) {
+      const group = Array.from({ length: 127 }, (_, i) => `${network}.${start + i}`);
+      found.push(...await searchGroup(group, 1500));
+    }
+  }
+  if (current !== attempt) return;
+  $("find").disabled = false;
+
+  if (found.length === 1) {
+    connectTo(found[0].address);
+  } else if (found.length) {
+    status.textContent = "Našlo sa viac Kodi. Ku ktorému sa pripojiť?";
+    $("found").replaceChildren(...found.map(({ address, name }) => {
+      const button = el("button", `${name} (${address})`);
+      button.addEventListener("click", () => connectTo(address));
+      return button;
+    }));
+  } else {
+    status.textContent = await whyNot("Kodi sa nenašlo. Skontrolujte nastavenie nižšie, alebo zadajte adresu. V Kodi ju nájdete v Settings, System information.");
+  }
+}
+
+$("find").addEventListener("click", findKodi);
+$("address").addEventListener("submit", (event) => {
+  event.preventDefault();
+  // Accept a pasted web address too, such as http://192.168.1.20/
+  const address = $("host").value.trim().replace(/^\w+:\/\//, "").replace(/\/.*$/, "");
+  if (address) connectTo(address);
+});
+for (const button of document.querySelectorAll("[data-open=connect]")) {
+  button.addEventListener("click", () => {
+    $("host").value = host;
+    $("cancel-connect").hidden = false;
+    $("connect-status").textContent = "";
+    showView("connect");
+  });
+}
+$("cancel-connect").addEventListener("click", () => {
+  attempt++;
+  $("find").disabled = false;
+  showView("remote");
+});
+
+const agent = navigator.userAgent;
+const isWebKit = /iPhone|iPad/.test(agent) || (/Safari\//.test(agent) && !/Chrom(e|ium)\//.test(agent));
+$("unsupported").hidden = !(isWebKit && location.protocol === "https:");
+
 /* ---------- Views ---------- */
 
 function showView(view) {
@@ -584,6 +821,9 @@ for (const tab of document.querySelectorAll("[data-tab]")) {
 $("mini-title").addEventListener("click", () => showView("remote"));
 
 if (!history.state) history.replaceState(ROOT, "");
+place = history.state;
 showIdle();
-showPlace(history.state);
-refresh();
+if (host) {
+  showView("remote");
+  reconnect();
+}

@@ -1,40 +1,36 @@
 # Kodifi
 
-Jednoduchý webový ovládač pre Kodi. Beží priamo v Kodi ako doplnok, takže netreba ďalší server ani aplikáciu v telefóne. Otvoríte ho v prehliadači na mobile alebo počítači v rovnakej sieti.
+Jednoduchý ovládač pre Kodi v prehliadači: **https://lordkosinar.github.io/Kodifi/**
 
-![Ovládač a súbory](docs/kodifi.png)
+Do Kodi netreba nič inštalovať. Stránka sa načíta z internetu a potom sa spája priamo s Kodi vo vašej domácej sieti. Žiadne údaje cez internet nejdú.
 
-- **Ovládač:** šípky, OK, späť, domov, ponuka, prehrávanie, posun, hlasitosť, zvuková stopa a titulky.
-- **Súbory:** prehliadanie zdieľaných priečinkov pridaných v Kodi a mediálnych serverov UPnP/DLNA. Ťuknutím sa súbor prehrá na Kodi.
+![Ovládač a súbory](screenshot.png)
 
-## Inštalácia
+- **Ovládač:** prehrať, pozastaviť, zastaviť, posun o 30 sekúnd, posuvník, hlasitosť, zvuková stopa, titulky, šípky a OK.
+- **Súbory:** prehliadanie zdieľaných priečinkov pridaných v Kodi a mediálnych serverov UPnP/DLNA. Ťuknutím sa súbor prehrá na telke.
 
-Názvy v nastaveniach sú z anglickej verzie Kodi.
+## Prvé pripojenie
 
-1. Stiahnite [webinterface.kodifi-0.1.0.zip](dist/webinterface.kodifi-0.1.0.zip) a uložte ho tam, kam sa Kodi dostane, napríklad na zdieľaný disk alebo USB kľúč. Zip nerozbaľujte.
-2. V Kodi zapnite *Settings → System → Add-ons → Unknown sources*.
-3. V *Settings → Add-ons → Install from zip file* vyberte stiahnutý súbor.
-4. V *Settings → Services → Control*:
-   - nastavte meno a heslo,
-   - zapnite *Allow remote control via HTTP*,
-   - v položke *Web interface* vyberte **Kodifi**.
-5. V prehliadači otvorte `http://IP-ADRESA-KODI:8080` a prihláste sa. Adresu nájdete v Kodi v *Settings → System information*, port v kroku 4.
+1. V Kodi zapnite *Settings → Services → Control → Allow remote control from applications on other systems*.
+2. Na zariadení v rovnakej sieti otvorte Kodifi v prehliadači Chrome.
+3. Stlačte **Nájsť Kodi v sieti** a povoľte prístup k miestnej sieti. Ak sa Kodi nenájde, zadajte jeho adresu.
 
-Na mobile si stránku môžete pridať na plochu.
+Kodifi si adresu zapamätá. Na mobile si stránku môžete pridať na plochu.
 
-## Čo sa zobrazí v súboroch
+## Čo treba vedieť
 
-Kodi sprístupní na diaľku iba priečinky, ktoré má pridané ako zdroj (napríklad *Videos → Files → Add videos…*). Ak zdieľaný priečinok chýba, pridajte ho najprv tam.
-
-Spojenie je nešifrované HTTP. Používajte ho len v domácej sieti a port neotvárajte do internetu.
+- Funguje v Chrome na Androide a počítači. Safari a prehliadače na iPhone a iPade zatiaľ nepustia stránku z internetu k zariadeniam v domácej sieti.
+- Kodi sprístupní na diaľku iba priečinky, ktoré má pridané ako zdroj (*Videos → Files → Add videos…*).
+- Nastavenie z kroku 1 dovolí ovládať Kodi komukoľvek vo vašej sieti bez hesla. Port 9090 preto neotvárajte do internetu.
 
 ## Vývoj
 
+Stránka je v priečinku `docs` a nemá žiadny build.
+
 ```sh
 npm install
-npm start       # napodobenina Kodi na http://localhost:8080
+npm start       # napodobenina Kodi, http://localhost:9090, adresa „localhost“
 npm test        # testy v prehliadači Chrome
-npm run build   # vytvorí zip v dist/
 ```
 
-Verzia sa mení v `webinterface.kodifi/addon.xml`. Písmo Instrument Sans má licenciu [OFL](webinterface.kodifi/fonts/OFL.txt).
+Písmo Instrument Sans má licenciu [OFL](docs/fonts/OFL.txt).

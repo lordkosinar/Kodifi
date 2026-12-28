@@ -4,10 +4,10 @@
   "type": "module",
   "scripts": {
     "start": "node test/mock-kodi.mjs",
-    "test": "node --test test/ui.test.mjs",
-    "build": "sh build.sh"
+    "test": "node --test test/ui.test.mjs"
   },
   "devDependencies": {
-    "playwright-core": "^1.50.0"
+    "playwright-core": "^1.50.0",
+    "ws": "^8.23.4"
   }
 }

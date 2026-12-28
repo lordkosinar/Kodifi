@@ -11,19 +11,25 @@ before(async () => {
 });
 after(() => browser.close());
 
-async function open(options) {
+async function open({ saved = true, ...options } = {}) {
   kodi = createMock(options);
   await new Promise((resolve) => kodi.server.listen(0, resolve));
   page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "sk" });
   errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto(`http://localhost:${kodi.server.address().port}/`);
+  const address = `localhost:${kodi.server.address().port}`;
+  if (saved) await page.addInitScript((host) => localStorage.setItem("kodifi.host", host), address);
+  await page.goto(`http://${address}/`);
+  if (saved) await until(() => kodi.calls.some(([m]) => m === "Files.GetSources"));
+  return address;
 }
 beforeEach(() => open());
-afterEach(async () => {
+async function close() {
   await page.close();
-  kodi.server.closeAllConnections();
-  kodi.server.close();
+  kodi.stop();
+}
+afterEach(async () => {
+  await close();
   assert.deepEqual(errors, []);
 });
 
@@ -141,16 +147,61 @@ test("explains an unreachable share, an empty folder and a lost Kodi", async () 
   await row("Filmy na NAS").click();
   await row("Domáce videá").click();
   await page.getByText("Priečinok je prázdny.").waitFor();
-  kodi.server.closeAllConnections();
-  kodi.server.close();
+  kodi.stop();
   await page.locator("#offline").waitFor();
 });
 
 test("explains how to add a share when Kodi has none", async () => {
-  await page.close();
-  kodi.server.closeAllConnections();
-  kodi.server.close();
+  await close();
   await open({ sources: false });
   await files();
   await page.getByText("Kodi zatiaľ nemá pridané žiadne zdieľané priečinky.").waitFor();
+});
+
+test("connects to a typed address and remembers it", async () => {
+  await close();
+  const address = await open({ saved: false });
+  await page.getByLabel("Alebo zadajte adresu Kodi").fill("localhost:1");
+  await button("Pripojiť").click();
+  await page.getByText("Na adrese localhost:1 sa Kodi neozvalo.").waitFor();
+  await page.getByLabel("Alebo zadajte adresu Kodi").fill(`http://${address}/`);
+  await button("Pripojiť").click();
+  await button("OK").waitFor();
+  await page.reload();
+  await button("OK").click();
+  await until(() => called("Input.Select").length === 1);
+});
+
+// Stands in for a home network: only the given addresses answer on Kodi's port.
+async function network(kodis, others = []) {
+  await page.route(/^http:\/\/(192|10)\.|\.local:/, (route) => {
+    const { hostname } = new URL(route.request().url());
+    return [...kodis, ...others].includes(hostname) ? route.fulfill({ status: 400 }) : route.abort();
+  });
+  await page.routeWebSocket(/^ws:\/\/(192|10)\./, (ws) => {
+    if (!kodis.includes(new URL(ws.url()).hostname)) return void ws.close();
+    ws.onMessage((data) => {
+      const request = JSON.parse(data);
+      ws.send(JSON.stringify(Array.isArray(request) ? request.map(kodi.answer) : kodi.answer(request)));
+    });
+  });
+}
+
+test("finds the only Kodi in the network and connects", async () => {
+  await close();
+  await open({ saved: false });
+  await network(["192.168.0.200"], ["192.168.1.5"]);
+  await button("Nájsť Kodi v sieti").click();
+  await button("OK").waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("kodifi.host")), "192.168.0.200");
+});
+
+test("lets the person choose between several Kodis", async () => {
+  await close();
+  await open({ saved: false });
+  await network(["192.168.1.20", "192.168.1.150"]);
+  await button("Nájsť Kodi v sieti").click();
+  await button("Obývačka (192.168.1.150)").click();
+  await button("OK").waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("kodifi.host")), "192.168.1.150");
 });

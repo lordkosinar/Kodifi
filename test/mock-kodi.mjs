@@ -1,12 +1,14 @@
-// A pretend Kodi: serves the add-on and answers the JSON-RPC calls it uses.
-// Run it with `node test/mock-kodi.mjs` and open http://localhost:8080.
+// A pretend Kodi: answers the JSON-RPC calls Kodifi uses over a WebSocket, and
+// serves the page on the same port. Run it with `npm start`, open
+// http://localhost:9090 and connect to the address "localhost".
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { WebSocketServer } from "ws";
 
-const ROOT = fileURLToPath(new URL("../webinterface.kodifi/", import.meta.url));
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2" };
+const ROOT = fileURLToPath(new URL("../docs/", import.meta.url));
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json" };
 const GB = 1024 ** 3;
 
 const video = (dir, name, extra = {}) => ({ file: dir + name, label: name, filetype: "file", size: 4 * GB, playcount: 0, resume: { position: 0, total: 0 }, ...extra });
@@ -46,7 +48,7 @@ export function createMock({ sources = true } = {}) {
       subtitles: [{ index: 0, language: "slk", name: "" }, { index: 1, language: "eng", name: "" }],
       currentsubtitle: { index: state.sub }, subtitleenabled: state.subOn,
     }),
-    "Player.GetItem": () => ({ item: { file: state.playing, label: state.playing.split("/").pop(), title: "", artist: [], showtitle: "", season: -1, episode: -1, thumbnail: "" } }),
+    "Player.GetItem": () => ({ item: { file: state.playing, label: state.playing.split("/").pop(), title: "", artist: [], showtitle: "", season: -1, episode: -1 } }),
     "Player.PlayPause": () => ({ speed: (state.speed = state.speed ? 0 : 1) }),
     "Player.Stop": () => { state.playing = null; return "OK"; },
     "Player.Seek": ({ value }) => {
@@ -67,6 +69,7 @@ export function createMock({ sources = true } = {}) {
     },
     "Playlist.Clear": () => { state.playlist = []; return "OK"; },
     "Playlist.Add": ({ item }) => { state.playlist.push(...[item].flat().map((i) => i.file)); return "OK"; },
+    "Settings.GetSettingValue": () => ({ value: "Obývačka" }),
     "Application.SetVolume": ({ volume }) => (state.volume = volume),
     "Application.SetMute": () => (state.muted = !state.muted),
     "Files.GetSources": ({ media }) => ({
@@ -89,15 +92,6 @@ export function createMock({ sources = true } = {}) {
 
   const server = createServer(async (req, res) => {
     const path = decodeURIComponent(new URL(req.url, "http://kodi").pathname);
-    if (path === "/jsonrpc") {
-      const parts = [];
-      for await (const part of req) parts.push(part);
-      const body = Buffer.concat(parts);
-      if (body.length > 65536) return void req.socket.destroy(); // Kodi's own limit
-      const request = JSON.parse(body);
-      res.setHeader("Content-Type", "application/json");
-      return void res.end(JSON.stringify(Array.isArray(request) ? request.map(answer) : answer(request)));
-    }
     try {
       const file = join(ROOT, normalize(path === "/" ? "/index.html" : path));
       res.setHeader("Content-Type", TYPES[extname(file)] ?? "application/octet-stream");
@@ -106,10 +100,21 @@ export function createMock({ sources = true } = {}) {
       res.writeHead(404).end();
     }
   });
-  return { server, state, calls };
+  // Kodi drops a connection that sends it a message over 64 kB.
+  const sockets = new WebSocketServer({ server, maxPayload: 65536 });
+  sockets.on("connection", (ws) => ws.on("message", (data) => {
+    const request = JSON.parse(data);
+    ws.send(JSON.stringify(Array.isArray(request) ? request.map(answer) : answer(request)));
+  }));
+  const stop = () => {
+    for (const ws of sockets.clients) ws.terminate();
+    server.closeAllConnections();
+    server.close();
+  };
+  return { server, state, calls, answer, stop };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const port = Number(process.env.PORT ?? 8080);
+  const port = Number(process.env.PORT ?? 9090);
   createMock().server.listen(port, () => console.log(`http://localhost:${port}`));
 }
