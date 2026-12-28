@@ -9,10 +9,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Kodifi</title>
-<link rel="icon" href="icon.png?v=10">
-<link rel="apple-touch-icon" href="icon.png?v=10">
-<script src="theme.js?v=10"></script>
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="icon" href="icon.png?v=11">
+<link rel="apple-touch-icon" href="icon.png?v=11">
+<script src="theme.js?v=11"></script>
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body data-view="connect">
 <svg hidden>
@@ -31,6 +31,8 @@
   <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.5h7.4A2.5 2.5 0 0 1 21 10v6.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/></symbol>
   <symbol id="i-network" viewBox="0 0 24 24"><path d="M9 4h6v5H9zM3 15h6v5H3zM15 15h6v5h-6zM12 9v3M6 15v-3h12v3"/></symbol>
+  <symbol id="i-addon" viewBox="0 0 24 24"><path d="M9.5 6.5a2.5 2.5 0 0 1 5 0V8H18a1.5 1.5 0 0 1 1.5 1.5V13H18a2.5 2.5 0 0 0 0 5h1.5v.5A1.5 1.5 0 0 1 18 20H6a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 6 8h3.5z"/></symbol>
+  <symbol id="i-addon-on" viewBox="0 0 24 24"><path d="M9.5 6.5a2.5 2.5 0 0 1 5 0V8H18a1.5 1.5 0 0 1 1.5 1.5V13H18a2.5 2.5 0 0 0 0 5h1.5v.5A1.5 1.5 0 0 1 18 20H6a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 6 8h3.5z" fill="currentColor"/></symbol>
   <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 9.2v5.6l4.8-2.8z"/></symbol>
   <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17.5V5.5l10-2v12M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></symbol>
   <symbol id="i-picture" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M4 17l5-5.5 4 4 2.5-2.5 4.5 4.5M15.5 9.5h.01"/></symbol>
@@ -46,7 +48,7 @@
 </svg>
 
 <header id="top">
-  <div><img src="logo.svg?v=10" alt="" width="32" height="32"><b>Kodifi</b></div>
+  <div><img src="logo.svg?v=11" alt="" width="32" height="32"><b>Kodifi</b></div>
   <button id="device" data-open="settings"><span>Nepripojené</span></button>
   <button class="icon" data-open="settings" aria-label="Nastavenia"><svg><use href="#i-settings"/></svg></button>
 </header>
@@ -78,7 +80,7 @@
 </div>
 
 <main>
-  <section id="files" aria-label="Súbory">
+  <section id="files" aria-labelledby="folder">
     <header class="bar">
       <button id="up" class="icon" aria-label="O úroveň vyššie" hidden><svg><use href="#i-chevron"/></svg></button>
       <h1 id="folder">Súbory</h1>
@@ -158,6 +160,7 @@
   <nav>
     <button data-tab="remote" aria-label="Ovládač" aria-current="page"><svg><use href="#i-remote"/></svg><svg><use href="#i-remote-on"/></svg></button>
     <button data-tab="files" aria-label="Súbory"><svg><use href="#i-files"/></svg><svg><use href="#i-files-on"/></svg></button>
+    <button data-tab="addons" aria-label="Doplnky"><svg><use href="#i-addon"/></svg><svg><use href="#i-addon-on"/></svg></button>
   </nav>
 </footer>
 
@@ -166,6 +169,14 @@
     <h2 id="resume-title"></h2>
     <button value="resume" id="resume-yes" class="primary"></button>
     <button value="start">Prehrať od začiatku</button>
+    <button value="">Zrušiť</button>
+  </form>
+</dialog>
+<dialog id="typing" aria-labelledby="typing-title">
+  <form method="dialog">
+    <h2 id="typing-title"></h2>
+    <input id="typing-text" aria-labelledby="typing-title" autocomplete="off" enterkeyhint="send">
+    <button value="send" class="primary">Odoslať na telku</button>
     <button value="">Zrušiť</button>
   </form>
 </dialog>
@@ -195,6 +206,6 @@
   </form>
 </dialog>
 <p id="toast" role="status"></p>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

@@ -10,6 +10,7 @@ Do Kodi netreba nič inštalovať. Stránka sa načíta z internetu a potom sa s
 
 - **Ovládač:** prehrať, pozastaviť, zastaviť, posun o 30 sekúnd, posuvník, hlasitosť, zvuková stopa, titulky, šípky a OK.
 - **Súbory:** prehliadanie zdieľaných priečinkov pridaných v Kodi a mediálnych serverov UPnP/DLNA. Ťuknutím sa súbor prehrá na telke.
+- **Doplnky:** video, hudobné a obrázkové doplnky nainštalované v Kodi. Doplnok sa zároveň otvorí na telke, takže sa môže opýtať na prihlásenie alebo hľadaný výraz a text napíšete na mobile. Kým hrá film, prehliadanie doplnkov ho neprekryje.
 
 ## Prvé pripojenie
 

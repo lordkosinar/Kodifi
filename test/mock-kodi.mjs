@@ -27,16 +27,44 @@ const FOLDERS = {
   [`${V}Seriály/`]: Array.from({ length: 24 }, (_, i) => video(`${V}Seriály/`, `Časť ${i + 1}.mkv`, { size: GB })),
   [`${V}Domáce videá/`]: [],
   [M]: Array.from({ length: 900 }, (_, i) => ({ ...video(M, `Skladba s poriadne dlhým názvom súboru číslo ${i + 1}.flac`), size: 30e6 })),
+  "plugin://plugin.video.archiv/": [
+    { ...folder("plugin://plugin.video.archiv/", "[COLOR orange]Hľadať[/COLOR]"), file: "plugin://plugin.video.archiv/?hladat" },
+    video("plugin://plugin.video.archiv/", "[B]Zem spieva[/B]", { file: "plugin://plugin.video.archiv/?film=1", size: 0 }),
+    video("plugin://plugin.video.archiv/", "Jánošík", { size: 0 }),
+    { ...folder("plugin://plugin.video.archiv/", "Ďalšia strana"), file: "plugin://plugin.video.archiv/?strana=2" },
+    { ...folder("plugin://plugin.video.archiv/", "Účet"), file: "plugin://plugin.video.archiv/?ucet" },
+    video("plugin://plugin.video.archiv/", "Zmazať históriu", { file: "plugin://plugin.video.archiv/?zmazat", size: 0, action: true }),
+  ],
+  "plugin://plugin.video.archiv/?strana=2": Array.from({ length: 230 }, (_, i) => video("", `Film ${i + 1}`, { file: `plugin://plugin.video.archiv/?film=${i + 10}`, size: 0 })),
+  "plugin://plugin.video.archiv/?ucet": [folder("plugin://plugin.video.archiv/", "Moje filmy")],
   "upnp://": [folder("upnp://", "Jellyfin")],
 };
 
 export function createMock({ sources = true } = {}) {
   const state = { volume: 60, muted: false, playlist: [], playing: null, time: 0, speed: 1, audio: 0, sub: 0, subOn: true };
   const calls = [];
+  const addons = [
+    { addonid: "plugin.video.archiv", name: "Filmový archív", provides: ["video"] },
+    { addonid: "plugin.audio.radio", name: "Rádiá", provides: ["audio", "video"] },
+  ];
   const folders = structuredClone(FOLDERS);
   const hms = (s) => ({ hours: Math.floor(s / 3600), minutes: Math.floor(s / 60) % 60, seconds: Math.floor(s) % 60, milliseconds: 0 });
   const invalid = () => { throw { code: -32602, message: "Invalid params." }; };
   const total = 5400;
+
+  // What the TV shows after an add-on was opened there, in Kodi's own names.
+  let screen = { path: "", items: [] };
+  const onTv = (name) => {
+    const [, index, key] = name.match(/^Container\.ListItemAbsolute\((\d+)\)\.(.+)/) ?? [];
+    const item = screen.items?.[index];
+    if (key) return { Label: item?.label, FolderPath: item?.file, FileNameAndPath: item?.file, PlayCount: String(item?.playcount || ""),
+      "Property(IsPlayable)": item?.action ? "" : "true", IsFolder: item?.filetype === "directory", IsResumable: item?.resume?.position > 0 }[key] ?? "";
+    const [, dialog] = name.match(/^Window\..+\((.+)\)/) ?? [];
+    if (dialog) return screen.dialog === dialog;
+    return { "Container.FolderPath": screen.path, "Container.PluginName": screen.path.split("/")[2] ?? "", "Container.NumAllItems": String(screen.items?.length ?? ""),
+      "System.HasActiveModalDialog": !!screen.dialog, "Control.GetLabel(1)": screen.dialog === "yesnodialog" ? "Archív" : "",
+      "Control.GetLabel(9)": screen.dialog === "yesnodialog" ? "Prihlásiť sa?" : "" }[name] ?? "";
+  };
 
   const start = (file, time = 0) => Object.assign(state, { playing: file, time, speed: 1 });
   const methods = {
@@ -49,7 +77,7 @@ export function createMock({ sources = true } = {}) {
       subtitles: [{ index: 0, language: "slk", name: "" }, { index: 1, language: "eng", name: "" }],
       currentsubtitle: { index: state.sub }, subtitleenabled: state.subOn,
     }),
-    "Player.GetItem": () => ({ item: { file: state.playing, label: state.playing.split("/").pop(), title: "", artist: [], showtitle: "", season: -1, episode: -1, art: state.art ?? {} } }),
+    "Player.GetItem": () => ({ item: { file: state.playing, label: Object.values(folders).flat().find((f) => f.file === state.playing && !f.file.startsWith("plugin:"))?.label ?? "", title: "", artist: [], showtitle: "", season: -1, episode: -1, art: state.art ?? {} } }),
     "Player.PlayPause": () => ({ speed: (state.speed = state.speed ? 0 : 1) }),
     "Player.Stop": () => { state.playing = null; return "OK"; },
     "Player.Seek": ({ value }) => {
@@ -73,16 +101,38 @@ export function createMock({ sources = true } = {}) {
     "XBMC.GetInfoLabels": ({ labels }) => Object.fromEntries(labels.map((label) => [label, {
       "System.FriendlyName": state.name ?? "Obývačka", "System.OSVersionInfo": "LibreELEC (official): 12.0.2 (kernel: Linux 6.6.71)",
       "System.BuildVersion": "21.2 (21.2.0) Git:20250115-5bd6a0ee25", "Network.IPAddress": "192.168.1.20",
-    }[label] ?? ""])),
+    }[label] ?? onTv(label)])),
+    "XBMC.GetInfoBooleans": ({ booleans }) => Object.fromEntries(booleans.map((name) => [name, onTv(name)])),
     "Settings.GetSettingValue": () => ({ value: "Obývačka" }),
     "Application.SetVolume": ({ volume }) => (state.volume = volume),
     "Application.SetMute": () => (state.muted = !state.muted),
     "Files.GetSources": ({ media }) => ({
       sources: !sources ? undefined : { video: [{ file: V, label: "Filmy na NAS" }, { file: "smb://STARY-PC/", label: "Starý počítač" }], music: [{ file: M, label: "Hudba na NAS" }] }[media],
     }),
+    "Addons.GetAddons": ({ content }) => ({ addons: addons.filter((a) => a.provides.includes(content)).map(({ addonid, name }) => ({ addonid, name, type: "xbmc.python.pluginsource" })) }),
+    "GUI.ActivateWindow": ({ parameters: [path] }) => {
+      screen = { path, items: null, dialog: "busydialog" };
+      const show = (items) => { screen = items ? { path, items: [{ label: "..", file: path, filetype: "directory" }, ...items] } : { path: "", items: [] }; };
+      setTimeout(() => {
+        if (path.endsWith("?hladat")) {
+          screen.dialog = "virtualkeyboard";
+          screen.answer = (text) => show([video("", `${text} 1`, { file: "plugin://plugin.video.archiv/?film=5", resume: { position: 60 } })]);
+          announce("Input.OnInputRequested", { type: "keyboard", title: "Hľadať film", value: "" });
+        } else if (path.endsWith("?ucet")) {
+          screen.dialog = "yesnodialog";
+          screen.answer = () => show(folders[path]);
+        } else {
+          show(folders[path]);
+        }
+      }, 50);
+      return "OK";
+    },
+    "Input.SendText": ({ text }) => { screen.answer?.(text); setTimeout(() => announce("Input.OnInputFinished", null), 20); return "OK"; },
     "Files.GetDirectory": ({ directory }) => ({ files: folders[directory] ?? invalid() }),
   };
   for (const key of ["Up", "Down", "Left", "Right", "Select", "Back", "Home", "ContextMenu", "ShowOSD"]) methods[`Input.${key}`] = () => "OK";
+  methods["Input.Back"] = () => { if (screen.dialog) screen = { path: "", items: [] }; return "OK"; };
+  methods["Input.Select"] = () => { screen.answer?.(); return "OK"; };
 
   const answer = ({ id, method, params }) => {
     if (!/Get(Active|Prop|Item)/.test(method)) calls.push([method, params]);
@@ -107,17 +157,27 @@ export function createMock({ sources = true } = {}) {
   });
   // Kodi drops a connection that sends it a message over 64 kB.
   const sockets = new WebSocketServer({ server, maxPayload: 65536 });
+  const announce = (method, data) => {
+    for (const ws of sockets.clients) ws.send(JSON.stringify({ jsonrpc: "2.0", method, params: { sender: "xbmc", data } }));
+  };
+  // Kodi answers one request at a time, so a slow folder holds up all the others.
+  let turn = Promise.resolve();
   sockets.on("connection", (ws) => ws.on("message", (data) => {
     if (state.silent) return;
     const request = JSON.parse(data);
-    ws.send(JSON.stringify(Array.isArray(request) ? request.map(answer) : answer(request)));
+    turn = turn.then(() => reply(ws, request));
   }));
+  const reply = async (ws, request) => {
+    if (state.slow && [request].flat()[0].method === "Files.GetDirectory") await new Promise((resolve) => setTimeout(resolve, state.slow));
+    if (ws.readyState !== ws.OPEN) return;
+    ws.send(JSON.stringify(Array.isArray(request) ? request.map(answer) : answer(request)));
+  };
   const stop = () => {
     for (const ws of sockets.clients) ws.terminate();
     server.closeAllConnections();
     server.close();
   };
-  return { server, state, calls, folders, answer, stop };
+  return { server, state, calls, folders, addons, answer, announce, stop };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
