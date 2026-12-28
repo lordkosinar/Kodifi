@@ -91,8 +91,8 @@ test("plays a file and controls it", async () => {
   await row("Big Buck Bunny").click();
   await until(() => kodi.state.playing === "smb://NAS/Video/Big Buck Bunny.mp4");
   await page.locator(".row[aria-current]", { hasText: "Big Buck Bunny" }).waitFor();
-  await page.locator("#player-title").click();
-  await page.locator(".transport [data-act=forward]").click();
+  await page.locator("#mini-title").click();
+  await page.getByRole("button", { name: "Dopredu o 30 sekúnd" }).click();
   await until(() => kodi.state.time === 30);
   await button("Pozastaviť").click();
   await button("Prehrať").waitFor();
@@ -109,13 +109,10 @@ test("plays a file and controls it", async () => {
   await until(() => kodi.state.subOn && kodi.state.sub === 1);
   await page.locator("#audio").selectOption("1");
   await until(() => kodi.state.audio === 1);
-  await button("Zbaliť prehrávač").click();
-  await button("Zastaviť").waitFor({ state: "hidden" });
-  await page.locator("#player-title").click();
   await button("Zastaviť").click();
-  await page.locator("#player").waitFor({ state: "hidden" }); // nothing to control among the files
-  await button("Ovládač").click();
-  await page.getByText("Nič sa neprehráva").waitFor();
+  await button("Vybrať zo súborov").click();
+  await row("Big Buck Bunny").waitFor();
+  assert.ok(await page.locator("#mini").isHidden());
 });
 
 test("offers to resume a partly watched file", async () => {
@@ -228,23 +225,38 @@ test("on the http address, only Chrome is told to use another browser", async ()
   }
 });
 
-test("a swipe opens and closes the player without pressing anything", async () => {
-  await files();
-  await row("Filmy na NAS").click();
-  await row("Big Buck Bunny").click();
-  const pause = page.locator(".when-closed [data-act=toggle]");
-  await pause.waitFor();
-  const drag = async (from, distance) => {
-    const box = await from.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + distance, { steps: 5 });
-    await page.mouse.up();
+test("shows the poster Kodi knows and nothing broken for the rest", async () => {
+  await page.route("https://image.example/**", (route) => route.fulfill({
+    contentType: "image/svg+xml", body: '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="3"/>',
+  }));
+  kodi.state.art = { thumb: "image://video@smb%3a%2f%2fNAS%2ffilm.mkv/", poster: "image://https%3a%2f%2fimage.example%2fposter.jpg/" };
+  kodi.state.playing = "smb://NAS/Video/film.mkv";
+  await page.locator("#art img").waitFor();
+  kodi.state.art = { thumb: "image://video@smb%3a%2f%2fNAS%2ffilm.mkv/" };
+  await page.locator("#art img").waitFor({ state: "hidden" });
+});
+
+test("switches between light, dark and the look of the system", async () => {
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  const choose = async (name) => {
+    await button("Nastavenia").click();
+    await page.locator(".segments label", { hasText: name }).click();
+    await button("Hotovo").click();
   };
-  await drag(pause, -30);
-  await page.locator("#player.open").waitFor();
-  await page.waitForTimeout(600);
-  await drag(page.locator("#disc"), 40);
-  await page.locator("#player:not(.open)").waitFor();
-  assert.equal(called("Player.PlayPause").length, 0);
+  await page.emulateMedia({ colorScheme: "light" });
+  assert.equal(await theme(), "light");
+  await choose("Tmavý");
+  assert.equal(await theme(), "dark");
+  await page.reload();
+  assert.equal(await theme(), "dark");
+  await choose("Podľa systému");
+  assert.equal(await theme(), "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await until(async () => (await theme()) === "dark");
+  await choose("Svetlý");
+  assert.equal(await theme(), "light");
+  await button("Nastavenia").click();
+  await button("Zmeniť pripojenie ku Kodi").click();
+  await page.getByText("Pripojte sa ku Kodi").waitFor();
+  assert.ok(await page.locator("#settings").isHidden());
 });

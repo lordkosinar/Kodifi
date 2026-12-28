@@ -48,7 +48,7 @@ export function createMock({ sources = true } = {}) {
       subtitles: [{ index: 0, language: "slk", name: "" }, { index: 1, language: "eng", name: "" }],
       currentsubtitle: { index: state.sub }, subtitleenabled: state.subOn,
     }),
-    "Player.GetItem": () => ({ item: { file: state.playing, label: state.playing.split("/").pop(), title: "", artist: [], showtitle: "", season: -1, episode: -1 } }),
+    "Player.GetItem": () => ({ item: { file: state.playing, label: state.playing.split("/").pop(), title: "", artist: [], showtitle: "", season: -1, episode: -1, art: state.art ?? {} } }),
     "Player.PlayPause": () => ({ speed: (state.speed = state.speed ? 0 : 1) }),
     "Player.Stop": () => { state.playing = null; return "OK"; },
     "Player.Seek": ({ value }) => {

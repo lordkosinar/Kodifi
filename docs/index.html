@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#071029">
+<meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kodifi">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Kodifi</title>
-<link rel="icon" href="icon.png?v=2">
-<link rel="apple-touch-icon" href="icon.png?v=2">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="icon" href="icon.png?v=3">
+<link rel="apple-touch-icon" href="icon.png?v=3">
+<script src="theme.js?v=3"></script>
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body data-view="connect">
 <svg hidden>
@@ -34,22 +35,15 @@
   <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17.5V5.5l10-2v12M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z"/></symbol>
   <symbol id="i-picture" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M4 17l5-5.5 4 4 2.5-2.5 4.5 4.5M15.5 9.5h.01"/></symbol>
   <symbol id="i-remote" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="3"/><path d="M12 7.5h.01M10.5 13h3M10.5 16.5h3"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7.5h9M19 7.5h1M4 16.5h1M11 16.5h9"/><circle cx="16" cy="7.5" r="2.7"/><circle cx="8" cy="16.5" r="2.7"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16.2 16.2l4.3 4.3"/></symbol>
   <symbol id="i-subs" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 11h4M14 11h3M7 15h7M17 15h.01"/></symbol>
-  <symbol id="i-reel" viewBox="0 0 46 46"><path fill-rule="evenodd" d="M23 0a23 23 0 1 1 0 46 23 23 0 0 1 0-46zm0 5.2a5.6 5.6 0 1 0 0 11.2 5.6 5.6 0 0 0 0-11.2zM11.8 13.3a5.6 5.6 0 1 0 0 11.2 5.6 5.6 0 0 0 0-11.2zm22.4 0a5.6 5.6 0 1 0 0 11.2 5.6 5.6 0 0 0 0-11.2zM16.1 26.5a5.6 5.6 0 1 0 0 11.2 5.6 5.6 0 0 0 0-11.2zm13.8 0a5.6 5.6 0 1 0 0 11.2 5.6 5.6 0 0 0 0-11.2zM23 20.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8z" fill="currentColor"/></symbol>
-  <symbol id="i-record" viewBox="0 0 46 46"><circle cx="23" cy="23" r="23" fill="#050b1c"/><path d="M23 5a18 18 0 0 1 18 18M23 9.5A13.5 13.5 0 0 1 36.500 23M23 41A18 18 0 0 1 5 23M23 36.500A13.500 13.500 0 0 1 9.500 23" stroke-width="1" opacity=".55"/><path fill-rule="evenodd" d="M23 14a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 6.800a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400z" fill="currentColor"/></symbol>
 </svg>
 
-<div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
-<div class="status-shade" aria-hidden="true"></div>
-
 <header id="top">
-  <img src="logo.svg" alt="" width="40" height="40">
-  <div>
-    <b>Kodifi</b>
-    <small>Ovládač pre Kodi</small>
-  </div>
-  <button id="connection" class="icon" data-open="connect" aria-label="Pripojenie"><svg><use href="#i-network"/></svg></button>
+  <img src="logo.svg?v=3" alt="" width="32" height="32">
+  <b>Kodifi</b>
+  <button id="open-settings" class="icon" aria-label="Nastavenia"><svg><use href="#i-settings"/></svg></button>
 </header>
 
 <div id="offline" role="alert" hidden>
@@ -58,7 +52,7 @@
 </div>
 
 <div id="connect">
-  <img src="logo.svg" alt="" width="76" height="76">
+  <img src="logo.svg?v=3" alt="" width="76" height="76">
   <h1>Pripojte sa ku Kodi</h1>
   <p id="wrong-browser" class="notice" hidden>Chrome z tejto stránky k zariadeniam v domácej sieti nepustí. Otvorte Kodifi v Safari.</p>
   <button id="find" class="primary">Nájsť Kodi v sieti</button>
@@ -71,7 +65,7 @@
       <button>Pripojiť</button>
     </div>
   </form>
-  <div class="card">
+  <div class="help">
     <h2>Prvýkrát zapnite v Kodi</h2>
   <p>Settings, Services, Control, <strong>Allow remote control from applications on other systems</strong>.</p>
   <p>Toto zariadenie aj Kodi musia byť v rovnakej sieti. Ak sa prehliadač spýta na prístup k miestnej sieti, povoľte ho.</p>
@@ -94,14 +88,49 @@
   </section>
 
   <section id="remote" aria-label="Ovládač">
-    <div class="card pad-area">
-      <div class="pad glass">
-        <div class="ring">
-          <button data-key="Up" aria-label="Hore"><svg><use href="#i-chevron"/></svg></button>
-          <button data-key="Right" aria-label="Doprava"><svg><use href="#i-chevron"/></svg></button>
-          <button data-key="Left" aria-label="Doľava"><svg><use href="#i-chevron"/></svg></button>
-          <button data-key="Down" aria-label="Dole"><svg><use href="#i-chevron"/></svg></button>
+    <div id="player" class="idle">
+      <div id="idle">
+        <h1>Čo si pustíme?</h1>
+        <button class="primary" id="browse"><svg><use href="#i-folder"/></svg>Vybrať zo súborov</button>
+      </div>
+      <div id="playing">
+        <div id="now">
+          <div id="art"><svg><use href="#i-video"/></svg><img alt="" hidden></div>
+          <div>
+            <h1 id="title"></h1>
+            <p id="subtitle"></p>
+          </div>
         </div>
+        <div id="progress">
+          <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Pozícia prehrávania">
+          <div class="times"><span id="elapsed"></span><span id="total"></span></div>
+        </div>
+        <div class="transport">
+          <button class="icon" data-act="prev" aria-label="Predchádzajúce"><svg><use href="#i-prev"/></svg></button>
+          <button class="icon" data-act="rewind" aria-label="Späť o 30 sekúnd"><svg><use href="#i-rewind"/></svg></button>
+          <button class="icon play" data-act="toggle" aria-label="Pozastaviť"><svg><use href="#i-pause"/></svg></button>
+          <button class="icon" data-act="forward" aria-label="Dopredu o 30 sekúnd"><svg><use href="#i-forward"/></svg></button>
+          <button class="icon" data-act="next" aria-label="Nasledujúce"><svg><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+      <div class="volume">
+        <button id="mute" class="icon" aria-label="Stlmiť zvuk" aria-pressed="false"><svg><use href="#i-sound"/></svg></button>
+        <input id="volume" type="range" min="0" max="100" value="0" aria-label="Hlasitosť">
+        <output id="volume-value" for="volume"></output>
+      </div>
+      <div class="tracks">
+        <label id="subs-wrap" hidden><svg><use href="#i-subs"/></svg><select id="subs" aria-label="Titulky"></select></label>
+        <label id="audio-wrap" hidden><svg><use href="#i-music"/></svg><select id="audio" aria-label="Zvuková stopa"></select></label>
+        <button class="icon" data-act="stop" aria-label="Zastaviť"><svg><use href="#i-stop"/></svg></button>
+      </div>
+    </div>
+
+    <div id="pad">
+      <div class="ring">
+        <button data-key="Up" aria-label="Hore"><svg><use href="#i-chevron"/></svg></button>
+        <button data-key="Right" aria-label="Doprava"><svg><use href="#i-chevron"/></svg></button>
+        <button data-key="Left" aria-label="Doľava"><svg><use href="#i-chevron"/></svg></button>
+        <button data-key="Down" aria-label="Dole"><svg><use href="#i-chevron"/></svg></button>
         <button class="ok" data-key="Select">OK</button>
       </div>
       <div class="keys">
@@ -110,68 +139,19 @@
         <button data-key="Menu"><svg><use href="#i-menu"/></svg>Ponuka</button>
       </div>
     </div>
-    <div class="card">
-      <div class="volume">
-        <button class="icon" data-mute aria-label="Stlmiť zvuk" aria-pressed="false"><svg><use href="#i-sound"/></svg></button>
-        <input data-volume type="range" min="0" max="100" value="0" aria-label="Hlasitosť">
-        <output></output>
-      </div>
-    </div>
   </section>
 </main>
 
-<!-- One glass panel that grows upwards from the bottom, as in Trax -->
-<section id="player" class="glass idle" aria-label="Prehrávač">
-  <div class="player-top">
-    <button id="player-title">
-      <svg id="disc"><use href="#i-reel"/></svg>
-      <span>
-        <strong id="title"><span></span></strong>
-        <small id="subtitle"></small>
-      </span>
-    </button>
-    <div class="player-side when-closed">
-      <button class="icon" data-act="rewind" aria-label="Späť o 30 sekúnd"><svg><use href="#i-rewind"/></svg></button>
-      <button class="icon" data-act="prev" aria-label="Predchádzajúce"><svg><use href="#i-prev"/></svg></button>
-      <button class="icon play" data-act="toggle" aria-label="Pozastaviť"><svg><use href="#i-pause"/></svg></button>
-      <button class="icon" data-act="forward" aria-label="Dopredu o 30 sekúnd"><svg><use href="#i-forward"/></svg></button>
-      <button class="icon" data-act="next" aria-label="Nasledujúce"><svg><use href="#i-next"/></svg></button>
-    </div>
-    <div class="player-side when-open">
-      <button id="collapse" class="icon" aria-label="Zbaliť prehrávač"><svg><use href="#i-chevron"/></svg></button>
-    </div>
+<footer>
+  <div id="mini" hidden>
+    <button id="mini-title"></button>
+    <button class="icon play" data-act="toggle" aria-label="Pozastaviť"><svg><use href="#i-pause"/></svg></button>
   </div>
-  <div class="player-more">
-    <div>
-      <div id="progress">
-        <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Pozícia prehrávania">
-        <div class="times"><span id="elapsed"></span><span id="total"></span></div>
-      </div>
-      <div class="transport">
-        <button class="icon" data-act="prev" aria-label="Predchádzajúce"><svg><use href="#i-prev"/></svg></button>
-        <button class="icon" data-act="rewind" aria-label="Späť o 30 sekúnd"><svg><use href="#i-rewind"/></svg></button>
-        <button class="icon play big" data-act="toggle" aria-label="Pozastaviť"><svg><use href="#i-pause"/></svg></button>
-        <button class="icon" data-act="forward" aria-label="Dopredu o 30 sekúnd"><svg><use href="#i-forward"/></svg></button>
-        <button class="icon" data-act="next" aria-label="Nasledujúce"><svg><use href="#i-next"/></svg></button>
-      </div>
-      <div class="volume">
-        <button class="icon" data-mute aria-label="Stlmiť zvuk" aria-pressed="false"><svg><use href="#i-sound"/></svg></button>
-        <input data-volume id="volume" type="range" min="0" max="100" value="0" aria-label="Hlasitosť">
-        <output></output>
-      </div>
-      <div class="tracks">
-        <label id="subs-wrap" hidden><svg><use href="#i-subs"/></svg><select id="subs" aria-label="Titulky"></select></label>
-        <label id="audio-wrap" hidden><svg><use href="#i-sound"/></svg><select id="audio" aria-label="Zvuková stopa"></select></label>
-        <button data-act="stop" aria-label="Zastaviť"><svg><use href="#i-stop"/></svg></button>
-      </div>
-    </div>
-  </div>
-</section>
-
-<nav class="glass">
-  <button data-tab="remote" aria-current="page"><svg><use href="#i-remote"/></svg>Ovládač</button>
-  <button data-tab="files"><svg><use href="#i-folder"/></svg>Súbory</button>
-</nav>
+  <nav>
+    <button data-tab="remote" aria-current="page"><svg><use href="#i-remote"/></svg>Ovládač</button>
+    <button data-tab="files"><svg><use href="#i-folder"/></svg>Súbory</button>
+  </nav>
+</footer>
 
 <dialog id="resume" aria-labelledby="resume-title">
   <form method="dialog">
@@ -181,7 +161,22 @@
     <button value="">Zrušiť</button>
   </form>
 </dialog>
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog">
+    <h2 id="settings-title">Nastavenia</h2>
+    <fieldset>
+      <legend>Vzhľad</legend>
+      <div class="segments">
+        <label><input type="radio" name="theme" value="light">Svetlý</label>
+        <label><input type="radio" name="theme" value="dark">Tmavý</label>
+        <label><input type="radio" name="theme" value="system">Podľa systému</label>
+      </div>
+    </fieldset>
+    <button data-open="connect"><svg><use href="#i-network"/></svg>Zmeniť pripojenie ku Kodi</button>
+    <button class="primary">Hotovo</button>
+  </form>
+</dialog>
 <p id="toast" role="status"></p>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

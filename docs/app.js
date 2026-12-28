@@ -134,9 +134,7 @@ function setRange(input, value) {
 
 const PLAYER_PROPS = ["speed", "time", "totaltime", "canseek", "audiostreams", "currentaudiostream",
   "subtitles", "currentsubtitle", "subtitleenabled"];
-const ITEM_PROPS = ["title", "artist", "showtitle", "season", "episode", "file"];
-
-const DISCS = { video: "reel", audio: "record", picture: "picture" };
+const ITEM_PROPS = ["title", "artist", "showtitle", "season", "episode", "file", "art", "thumbnail"];
 
 let player = null; // { id, type, total, file, canSeek } while something plays
 let seeking = false;
@@ -186,37 +184,33 @@ async function refresh() {
   if (!document.hidden) refreshTimer = setTimeout(refresh, delay);
 }
 
-// A long title slides to its end and back while it plays, as in Trax.
-function showTitle(title, subtitle) {
-  const text = $("title").firstElementChild;
-  if (text.textContent !== title) text.textContent = title;
-  $("subtitle").textContent = subtitle;
-  fitTitle();
-}
-
-function fitTitle() {
-  const missing = $("title").firstElementChild.offsetWidth - $("title").clientWidth;
-  const moving = missing > 1 && $("player").classList.contains("playing");
-  $("title").classList.toggle("moving", moving);
-  $("title").style.setProperty("--hidden", `${-Math.max(0, missing)}px`);
-  $("title").style.setProperty("--time", `${4 + Math.max(0, missing) / 22}s`);
-}
-new ResizeObserver(fitTitle).observe($("title"));
-
 function showIdle() {
   player = null;
   $("player").classList.add("idle");
-  $("player").classList.remove("playing");
-  openPlayer(false);
-  $("disc").firstElementChild.setAttribute("href", "#i-reel");
-  showTitle("Nič sa neprehráva", "Vyberte si niečo v súboroch");
+  $("mini").hidden = true;
   markPlaying();
 }
 
-function openPlayer(open) {
-  $("player").classList.toggle("open", open);
-  $("player-title").setAttribute("aria-expanded", open);
+// Kodi keeps the web address of the pictures it downloaded for films, shows and albums
+// in its library. Other pictures are inside Kodi, where this page can't reach them.
+function artwork({ art = {}, thumbnail }) {
+  const addresses = [art.poster, art["season.poster"], art["tvshow.poster"], art["album.thumb"], art.thumb, thumbnail]
+    .filter(Boolean)
+    .map((image) => decodeURIComponent(image.replace(/^image:\/\//, "").replace(/\/$/, "")));
+  return addresses.find((address) => /^https?:/.test(address)) ?? "";
 }
+
+function showArt(item, type) {
+  const image = $("art").querySelector("img");
+  setIcon($("art"), { audio: "music", picture: "picture" }[type] ?? "video");
+  const address = artwork(item);
+  if (image.dataset.address === address) return;
+  image.dataset.address = address;
+  image.hidden = true; // until it loads
+  if (address) image.src = address;
+  else image.removeAttribute("src");
+}
+$("art").querySelector("img").addEventListener("load", ({ target }) => { target.hidden = false; });
 
 function describe(item) {
   const title = item.title || item.label || baseName(item.file ?? "") || "Bez názvu";
@@ -234,10 +228,11 @@ function showPlayer(current, props, item) {
   const [title, subtitle] = describe(item);
   const playing = props.speed !== 0;
   $("player").classList.remove("idle");
-  $("player").classList.toggle("playing", playing);
-  $("player").dataset.type = current.type;
-  $("disc").firstElementChild.setAttribute("href", `#i-${DISCS[current.type]}`);
-  showTitle(title, subtitle);
+  $("title").textContent = title;
+  $("subtitle").textContent = subtitle;
+  $("mini-title").textContent = title;
+  $("mini").hidden = false;
+  showArt(item, current.type);
 
   for (const button of document.querySelectorAll("[data-act=toggle]")) {
     setIcon(button, playing ? "pause" : "play");
@@ -287,19 +282,14 @@ function fillTracks(select, tracks, selected) {
 }
 
 function showVolume({ volume, muted }) {
-  for (const button of document.querySelectorAll("[data-mute]")) {
-    button.setAttribute("aria-pressed", muted);
-    setIcon(button, muted ? "muted" : "sound");
-  }
+  $("mute").setAttribute("aria-pressed", muted);
+  setIcon($("mute"), muted ? "muted" : "sound");
   if (Date.now() >= volumeHeldUntil) setVolume(volume);
 }
 
-// The volume is both on the remote and in the open player.
 function setVolume(volume) {
-  for (const slider of document.querySelectorAll("[data-volume]")) {
-    setRange(slider, volume);
-    slider.nextElementSibling.textContent = volume;
-  }
+  setRange($("volume"), volume);
+  $("volume-value").textContent = volume;
 }
 
 /* ---------- Remote controls ---------- */
@@ -375,26 +365,21 @@ $("seek").addEventListener("change", async () => {
 
 // Dragging sends one volume change at a time and always ends on the last value.
 let volumeSending = false;
-let volumeWanted;
-async function changeVolume({ target }) {
+$("volume").addEventListener("input", async () => {
   volumeHeldUntil = Date.now() + 1500;
-  volumeWanted = Number(target.value);
-  setVolume(volumeWanted);
+  setVolume($("volume").value);
   if (volumeSending) return;
   volumeSending = true;
   let sent;
   await act(async () => {
-    while (sent !== volumeWanted) {
-      sent = volumeWanted;
-      await rpc("Application.SetVolume", { volume: sent });
+    while (sent !== $("volume").value) {
+      sent = $("volume").value;
+      await rpc("Application.SetVolume", { volume: Number(sent) });
     }
   });
   volumeSending = false;
-}
-for (const slider of document.querySelectorAll("[data-volume]")) slider.addEventListener("input", changeVolume);
-for (const button of document.querySelectorAll("[data-mute]")) {
-  button.addEventListener("click", () => act(() => rpc("Application.SetMute", { mute: "toggle" })));
-}
+});
+$("mute").addEventListener("click", () => act(() => rpc("Application.SetMute", { mute: "toggle" })));
 
 $("audio").addEventListener("change", ({ target }) => {
   target.blur();
@@ -408,29 +393,6 @@ $("subs").addEventListener("change", ({ target }) => {
     ? { playerid: player.id, subtitle: "off" }
     : { playerid: player.id, subtitle: index, enable: true }));
 });
-
-/* ---------- Player panel ---------- */
-
-// Opens by a tap or a swipe up and closes by its arrow or a swipe down.
-let swipe = null;
-$("player").addEventListener("pointerdown", ({ target, clientY }) => {
-  swipe = target.closest("input, select") ? null : { y: clientY, moved: false };
-});
-$("player").addEventListener("pointermove", ({ clientY }) => {
-  if (!player || !swipe || swipe.moved || Math.abs(clientY - swipe.y) < 28) return;
-  swipe.moved = true;
-  openPlayer(clientY < swipe.y);
-});
-$("player").addEventListener("click", (event) => {
-  if (swipe?.moved) event.stopPropagation(); // the end of a swipe is not a tap on a button
-  swipe = null;
-}, true);
-
-$("player-title").addEventListener("click", () => {
-  if (player) openPlayer(!$("player").classList.contains("open"));
-  else showView("files");
-});
-$("collapse").addEventListener("click", () => openPlayer(false));
 
 /* ---------- Files ---------- */
 
@@ -484,7 +446,6 @@ async function showPlace(next, { cached = false } = {}) {
   const token = ++loadToken;
   $("folder").textContent = place.label;
   $("up").hidden = place.depth === 0;
-  $("up").parentElement.classList.toggle("glass", place.depth > 0);
   $("play-all").hidden = true;
   $("search").hidden = true;
   $("filter").value = "";
@@ -559,9 +520,7 @@ function renderEntries() {
 function renderRow(item) {
   const row = el("button", null, "row");
   row.dataset.path = item.path;
-  const tile = el("i");
-  tile.append(icon(item.icon ?? (item.folder ? "folder" : ICONS[item.media])));
-  row.append(tile);
+  row.append(icon(item.icon ?? (item.folder ? "folder" : ICONS[item.media])));
   const text = el("span");
   text.append(el("b", item.label));
 
@@ -874,6 +833,23 @@ $("cancel-connect").addEventListener("click", () => {
 // Kodi. Chrome allows that only from a secure page.
 $("wrong-browser").hidden = !(/Chrom(e|ium)\//.test(navigator.userAgent) && !isSecureContext);
 
+/* ---------- Settings ---------- */
+
+$("open-settings").addEventListener("click", () => {
+  document.querySelector(`[name=theme][value=${chosenTheme()}]`).checked = true;
+  $("settings").showModal();
+});
+for (const option of document.querySelectorAll("[name=theme]")) {
+  option.addEventListener("change", () => {
+    localStorage.setItem(THEME_KEY, option.value);
+    applyTheme();
+  });
+}
+for (const dialog of document.querySelectorAll("dialog")) {
+  // A tap beside the sheet closes it.
+  dialog.addEventListener("click", ({ target }) => { if (target === dialog) dialog.close(""); });
+}
+
 /* ---------- Views ---------- */
 
 const scrolls = {}; // where each view was left
@@ -892,13 +868,15 @@ function showView(view) {
 for (const tab of document.querySelectorAll("[data-tab]")) {
   tab.addEventListener("click", () => showView(tab.dataset.tab));
 }
+$("browse").addEventListener("click", () => showView("files"));
+$("mini-title").addEventListener("click", () => showView("remote"));
 
 // An icon on the iPhone home screen can stay shorter than the display after the
 // keyboard closes, with a dark strip below. Laying the page out again fixes it.
 if (navigator.standalone) {
   document.documentElement.classList.add("standalone");
   const remeasure = () => {
-    if (document.activeElement?.matches("input, select") || $("resume").open) return;
+    if (document.activeElement?.matches("input, select") || document.querySelector("dialog[open]")) return;
     if (!matchMedia("(orientation: portrait)").matches || screen.height - innerHeight <= 4) return;
     const top = scrollY;
     document.body.style.display = "none";

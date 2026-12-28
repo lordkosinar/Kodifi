@@ -4,7 +4,7 @@ Jednoduchý ovládač pre Kodi v prehliadači: **http://kodifi.tv.lordsonly.fans
 
 Kratší odkaz, ktorý tam presmeruje: https://lordkosinar.github.io/Kodifi/
 
-Do Kodi netreba nič inštalovať. Stránka sa načíta z internetu a potom sa spája priamo s Kodi vo vašej domácej sieti. Žiadne údaje cez internet nejdú.
+Do Kodi netreba nič inštalovať. Stránka sa načíta z internetu a potom sa spája priamo s Kodi vo vašej domácej sieti. Cez internet sa načíta iba stránka a plagáty filmov, ktoré má Kodi v knižnici.
 
 ![Ovládač a súbory](screenshot.png)
 
@@ -17,7 +17,7 @@ Do Kodi netreba nič inštalovať. Stránka sa načíta z internetu a potom sa s
 2. Na zariadení v rovnakej sieti otvorte Kodifi v Safari.
 3. Stlačte **Nájsť Kodi v sieti** a ak sa prehliadač opýta, povoľte prístup k miestnej sieti. Ak sa Kodi nenájde, zadajte jeho adresu.
 
-Kodifi si adresu zapamätá. Na mobile si stránku môžete pridať na plochu.
+Kodifi si adresu zapamätá. Svetlý alebo tmavý vzhľad sa prepína v nastaveniach vpravo hore. Na mobile si stránku môžete pridať na plochu.
 
 ## Čo treba vedieť
 
