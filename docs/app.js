@@ -189,9 +189,10 @@ async function refresh() {
     } else {
       showIdle();
     }
+    if (Date.now() < watchUntil || $("question").open) showDialog(await onScreen());
   } catch {
-    // Silent for too long; closing it starts a new connection. A newer one stays.
-    if (socket === asked && !foldersLoading) asked.close();
+    // Silent for too long, so start a new connection. A newer one stays.
+    if (socket === asked && !foldersLoading) loseSocket();
   }
   refreshing = false;
   const delay = refreshAgain ? 100 : 1000;
@@ -440,7 +441,6 @@ const TYPING = { keyboard: "text", password: "text", number: "numeric", numericp
 // Kodi opened a keyboard on the TV, so offer the one on the phone.
 function askForText({ type, title, value }) {
   if (!TYPING[type]) return; // dates and times are easier with the arrows
-  if (foldersLoading) return toast("Doplnok čaká na text. Zadajte ho ovládačom od telky.");
   const secret = type.endsWith("password");
   $("typing-title").textContent = unmarked(title ?? "") || "Napíšte text";
   $("typing-text").type = secret ? "password" : "text";
@@ -466,6 +466,7 @@ function stopAsking() {
 
 const MEDIA = [["video", "Video", "video"], ["music", "Hudba", "audio"], ["pictures", "Obrázky", "image"]];
 const ICONS = { video: "video", music: "music", pictures: "picture" };
+const MIXED = "mixed"; // a place with all of them, such as a USB stick
 const ROOT = { tab: "files", path: "", label: "Súbory", media: "", depth: 0 };
 const ADDONS = { tab: "addons", path: "addons", label: "Doplnky", media: "", depth: 0 };
 
@@ -486,17 +487,41 @@ function forgetPlaces() {
 const isAddon = (path) => path.startsWith("plugin://");
 const placeKey = (p) => `${p.media}|${p.path}`;
 
+// Paths without a protocol are on the device itself or on a disk connected to it.
+function isLocal(path) {
+  if (path.startsWith("multipath://")) return isLocal(decodeURIComponent(path.slice(12).split("/")[0]));
+  return !path.startsWith("\\\\") && (!/^[a-z][\w+.-]*:\/\//i.test(path) || /^(file|special):/i.test(path));
+}
+
 async function loadSources() {
-  const replies = await send(MEDIA.map(([media]) => ["Files.GetSources", { media }]), 10000);
-  const groups = MEDIA.map(([media, name], i) => ({
-    name,
-    items: (replies[i]?.result?.sources ?? []).map((s) => ({ path: s.file, label: s.label, media, folder: true })),
-  })).filter((group) => group.items.length);
-  groups.push({
-    name: "Zariadenia v sieti",
-    items: [{ path: "upnp://", label: "Mediálne servery (UPnP/DLNA)", media: "video", folder: true, icon: "network" }],
-  });
-  return groups;
+  const kinds = [...MEDIA, [MIXED, ""]];
+  const replies = await send([
+    ...kinds.map(([media]) => ["Files.GetSources", { media: media === MIXED ? "files" : media }]),
+    ["Files.GetDirectory", { directory: "sources://video/", media: "video" }], // also has the connected disks
+  ], 10000);
+  const items = [];
+  const add = (path, label, media, extra) => items.push({ path, label, media, folder: true, ...extra });
+  const known = (path) => items.some((item) => item.path === path);
+  for (const [i, [media, detail]] of kinds.entries()) {
+    for (const { file, label } of replies[i]?.result?.sources ?? []) {
+      if (media !== MIXED || !known(file)) add(file, label, media, { detail });
+    }
+  }
+  const disks = (replies.at(-1)?.result?.files ?? []).filter(({ file }) => !known(file));
+  for (const { file, label } of disks) add(file, label || baseName(file), MIXED, { icon: "disk" });
+
+  const local = items.filter(({ path }) => isLocal(path));
+  const shared = items.filter(({ path }) => !isLocal(path));
+  return [{
+    name: "Pripojené k telke",
+    items: [...local.filter(({ icon }) => icon), ...local.filter(({ icon }) => !icon)],
+    note: local.length ? null : ["Nič nie je pripojené.", "Zapojte do telky USB kľúč alebo disk a zobrazí sa tu."],
+  }, {
+    name: "V sieti",
+    items: [...shared, { path: "upnp://", label: "Mediálne servery (UPnP/DLNA)", media: "video", folder: true, icon: "network" }],
+    note: shared.length ? null : ["Kodi zatiaľ nemá pridané žiadne zdieľané priečinky.",
+      "V Kodi otvorte Videá, potom Súbory a Pridať videá, a vyberte priečinok v sieti. Potom sa zobrazí aj tu."],
+  }];
 }
 
 // An add-on with both video and music is listed under each, as in Kodi.
@@ -516,61 +541,131 @@ async function loadAddons() {
   })).filter((group) => group.items.length);
 }
 
+const SYSTEM_FOLDERS = ["lost+found", "System Volume Information", "$RECYCLE.BIN"];
+
 async function loadFolder({ path, media }) {
-  const properties = media === "video" ? ["size", "resume", "playcount"] : ["size"];
-  // A sleeping network drive can take a while to answer.
+  const kinds = media === MIXED ? MEDIA.map(([kind]) => kind) : [media];
+  const calls = kinds.map((kind) => ["Files.GetDirectory", {
+    directory: path, media: kind, properties: kind === "video" ? ["size", "resume", "playcount"] : ["size"],
+  }]);
+  // A sleeping disk or network drive can take a while to answer.
   foldersLoading++;
-  let files;
+  let replies;
   try {
-    ({ files } = await rpc("Files.GetDirectory", { directory: path, media, properties }, 30000));
+    replies = await send(calls, 30000);
   } finally {
     foldersLoading--;
   }
-  const items = (files ?? []).map((f) => ({
-    path: f.file,
-    label: unmarked(f.label ?? "") || baseName(f.file),
-    media,
-    folder: f.filetype === "directory",
-    size: f.size,
-    resume: f.resume?.position > 0 ? f.resume.position : 0,
-    seen: f.playcount > 0,
-  }));
-  // Add-ons choose their own order, such as the newest first or the next page last.
-  if (!isAddon(path)) items.sort((a, b) => b.folder - a.folder || a.label.localeCompare(b.label, "sk", { numeric: true }));
-  return [{ items }];
+  if (!replies.some((reply) => reply?.result)) throw new KodiError("Priečinok sa neotvoril");
+  const items = new Map(); // each kind lists the same folders
+  for (const [i, kind] of kinds.entries()) {
+    for (const f of replies[i]?.result?.files ?? []) {
+      const folder = f.filetype === "directory";
+      const label = unmarked(f.label ?? "") || baseName(f.file);
+      if (items.has(f.file) || (folder && SYSTEM_FOLDERS.includes(label))) continue;
+      items.set(f.file, {
+        path: f.file, label, folder,
+        media: folder ? media : kind,
+        size: f.size,
+        resume: f.resume?.position > 0 ? f.resume.position : 0,
+        seen: f.playcount > 0,
+      });
+    }
+  }
+  return [{ items: [...items.values()].sort((a, b) => b.folder - a.folder || a.label.localeCompare(b.label, "sk", { numeric: true })) }];
 }
 
 /* An add-on that Kodi reads for this page can't ask anything: Kodi answers nobody until it
-   is done. So the add-on is opened on the TV, where it can ask for a login or a word to
-   search for, and its list is read from the screen. During a film that would cover the
-   picture, so then only a search goes this way. */
-const isSearch = ({ path, label }) => isAddon(path) && /\b(search|find|hlada\w*|vyhlad\w*|hleda\w*|vyhled\w*)\b/.test(plain(label));
+   is done. So the add-on is always opened on the TV, where it can show a message or ask for
+   a login, and its list is read from the screen. */
 const WINDOWS = { video: "videos", music: "music", pictures: "pictures" };
+let watchUntil = 0; // an add-on may show something on the TV until then
+let addonLoading = 0;
+let filmCovered = false; // an add-on was opened over a playing film
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function onScreen() {
-  const labels = ["Container.FolderPath", "Container.PluginName", "Container.NumAllItems", "Control.GetLabel(1)", "Control.GetLabel(9)"];
+  const labels = ["Container.FolderPath", "Container.PluginName", "Container.NumAllItems",
+    ...[1, 9, 11, 10, 12].map((id) => `Control.GetLabel(${id})`)];
+  const topmost = (name) => `Window.IsModalDialogTopmost(${name})`;
   const busy = ["busydialog", "busydialognocancel"].map((name) => `Window.IsActive(${name})`);
-  const known = ["busydialog", "busydialognocancel", "progressdialog", "virtualkeyboard", "numericinput"]
-    .map((name) => `Window.IsModalDialogTopmost(${name})`);
+  const known = ["busydialog", "busydialognocancel", "progressdialog", "virtualkeyboard", "numericinput"].map(topmost);
+  const simple = ["okdialog", "yesnodialog"].map(topmost);
   const [texts, states] = await send([
     ["XBMC.GetInfoLabels", { labels }],
-    ["XBMC.GetInfoBooleans", { booleans: ["System.HasActiveModalDialog", ...busy, ...known] }],
+    ["XBMC.GetInfoBooleans", { booleans: ["System.HasActiveModalDialog", ...busy, ...known, ...simple] }],
   ], 10000);
   if (!texts?.result || !states?.result) throw new KodiError("Kodi neodpovedalo");
-  const [path, plugin, count, title, question] = labels.map((label) => texts.result[label]);
+  const [path, plugin, count, ...shown] = labels.map((label) => texts.result[label]);
+  const [title, text, yes, no, other] = shown.map((label) => unmarked(label ?? ""));
   const on = (name) => states.result[name];
-  const dialog = on("System.HasActiveModalDialog");
+  const open = on("System.HasActiveModalDialog");
   return {
     path, plugin, count: Number(count),
-    waiting: dialog || busy.some(on),
-    question: dialog && !known.some(on)
-      ? [title, question].map((text) => unmarked(text ?? "")).filter(Boolean).join(": ") || "Pozrite sa na telku." : "",
+    waiting: open || busy.some(on),
+    // A message or a yes/no question can be answered here, other windows only with the arrows.
+    dialog: simple.some(on) ? { title, text, buttons: [[11, yes], [10, no], [12, other]].filter(([, label]) => label) } : null,
+    other: open && !known.some(on) && !simple.some(on) ? title || "Pozrite sa na telku." : "",
   };
 }
 
-async function loadFromTv({ path, media }, isCurrent) {
+let dialogShown = "";
+let dialogAnswered = 0;
+
+// Repeats a message or a question from the TV on the phone.
+function showDialog({ dialog }) {
+  const sheet = $("question");
+  if (!dialog) {
+    sheet.onclose = null;
+    sheet.close();
+    dialogAnswered = 0;
+    return;
+  }
+  watchUntil = Math.max(watchUntil, Date.now() + 30000);
+  const key = JSON.stringify(dialog);
+  if (sheet.open ? key === dialogShown : Date.now() - dialogAnswered < 1500) return;
+  dialogShown = key;
+  $("question-title").textContent = dialog.title || "Kodi";
+  $("question-text").textContent = dialog.text;
+  const buttons = dialog.buttons.length ? dialog.buttons : [[11, "OK"]];
+  $("question-buttons").replaceChildren(...buttons.map(([id, label], i) => {
+    const button = el("button", label, i ? null : "primary");
+    button.value = id;
+    return button;
+  }));
+  sheet.returnValue = "";
+  sheet.onclose = () => {
+    dialogAnswered = Date.now();
+    const id = sheet.returnValue;
+    act(() => (!id ? rpc("Input.Back") : buttons.length < 2 ? rpc("Input.Select") : pressOnTv(id)));
+  };
+  if (!sheet.open) sheet.showModal();
+}
+
+// Moves to a button in the window on the TV and presses it.
+async function pressOnTv(id) {
+  const focused = `Control.HasFocus(${id})`;
+  for (const key of ["", "Right", "Left", "Down", "Up"]) {
+    if (key) await rpc(`Input.${key}`);
+    await pause(150);
+    if ((await rpc("XBMC.GetInfoBooleans", { booleans: [focused] }))[focused]) return rpc("Input.Select");
+  }
+  toast("Odpovedzte šípkami.");
+  showView("remote");
+}
+
+async function loadFromTv(item, isCurrent) {
+  addonLoading++;
+  try {
+    return await openOnTv(item, isCurrent);
+  } finally {
+    addonLoading--;
+  }
+}
+
+async function openOnTv({ path, media }, isCurrent) {
   const addon = path.split("/")[2];
+  if (player?.type === "video") filmCovered = true;
   const before = await onScreen();
   await rpc("GUI.ActivateWindow", { window: WINDOWS[media], parameters: [path, "return"] });
   let last = "";
@@ -580,8 +675,10 @@ async function loadFromTv({ path, media }, isCurrent) {
     await pause(250);
     const now = await onScreen();
     if (!isCurrent()) break;
-    if (now.question !== asked) {
-      asked = now.question;
+    watchUntil = Date.now() + 5000;
+    showDialog(now);
+    if (now.other !== asked) {
+      asked = now.other;
       if (asked) showQuestion(asked);
       else showLoading();
     }
@@ -652,7 +749,7 @@ function showQuestion(text) {
   $("list").firstElementChild.append(el("br"), button);
 }
 
-async function showPlace(next, { cached = false, retry = false } = {}) {
+async function showPlace(next, { cached = false } = {}) {
   if (place !== next) {
     const old = visited.get(placeKey(place));
     if (old) old.scroll = filesShown() ? scrollY : scrolls.browse ?? 0;
@@ -674,14 +771,13 @@ async function showPlace(next, { cached = false, retry = false } = {}) {
     entries = saved.entries;
     renderEntries();
     scrollFiles(saved.scroll);
+    if (!place.depth) renewStart(token); // a USB stick could have been plugged in
     return;
   }
   showLoading();
   scrollFiles(0);
   try {
-    const onTv = isAddon(place.path) && (retry || !player || isSearch(place));
-    const loaded = await (onTv ? loadFromTv(place, () => token === loadToken)
-      : place.depth ? loadFolder(place) : place.tab === "addons" ? loadAddons() : loadSources());
+    const loaded = await loadEntries(token);
     if (token !== loadToken) return;
     entries = loaded;
     visited.set(placeKey(place), { entries, scroll: 0 });
@@ -699,9 +795,22 @@ async function showPlace(next, { cached = false, retry = false } = {}) {
         "Skontrolujte, či je zdieľaný disk zapnutý. Ak vyžaduje heslo, otvorte ho najprv raz priamo v Kodi a heslo uložte.", true);
     } else {
       showNote("Kodi neodpovedá.", "Skontrolujte, či je zapnuté a v rovnakej sieti.", true);
-      if (!isAddon(place.path)) socket?.close(); // a new connection loads the folder again
+      if (!isAddon(place.path) && socket) loseSocket(); // a new connection loads the folder again
     }
   }
+}
+
+const loadEntries = (token) => (isAddon(place.path) ? loadFromTv(place, () => token === loadToken)
+  : place.depth ? loadFolder(place) : place.tab === "addons" ? loadAddons() : loadSources());
+
+async function renewStart(token) {
+  try {
+    const loaded = await loadEntries(token);
+    if (token !== loadToken || JSON.stringify(loaded) === JSON.stringify(entries)) return;
+    entries = loaded;
+    visited.get(placeKey(place)).entries = entries;
+    renderEntries();
+  } catch { /* The list stays as it was. */ }
 }
 
 const bothColumns = matchMedia("(min-width: 52rem)");
@@ -717,7 +826,7 @@ function refreshWatched(file) {
   setTimeout(async () => {
     const holdsFile = ({ entries }) => entries.some((group) => group.items.some((item) => item.path === file));
     for (const [key, folder] of visited) if (holdsFile(folder)) visited.delete(key);
-    if (place.media !== "video" || loadFailed || !holdsFile({ entries })) return;
+    if (!["video", MIXED].includes(place.media) || loadFailed || !holdsFile({ entries })) return;
     const token = loadToken;
     try {
       const loaded = await loadFolder(place);
@@ -734,7 +843,7 @@ function showNote(title, text, retry) {
   note.append(el("b", title), text);
   if (retry) {
     const button = el("button", "Skúsiť znova");
-    button.addEventListener("click", () => showPlace(place, { retry: true }));
+    button.addEventListener("click", () => showPlace(place));
     note.append(el("br"), button);
   }
   $("list").replaceChildren(note);
@@ -743,17 +852,22 @@ function showNote(title, text, retry) {
 function renderEntries() {
   const all = entries.flatMap((group) => group.items);
   $("search").hidden = all.length <= 12;
-  $("play-all").hidden = !place.depth || place.media === "pictures" || (isAddon(place.path) && place.media === "video") || all.filter((i) => !i.folder).length < 2;
+  $("play-all").hidden = !place.depth || (isAddon(place.path) && place.media === "video") || queue().length < 2;
 
   const wanted = plain($("filter").value.trim());
   const nodes = [];
-  for (const { name, items } of entries) {
+  for (const { name, items, note } of entries) {
     const shown = wanted ? items.filter((i) => plain(i.label).includes(wanted)) : items;
-    if (!shown.length) continue;
+    if (!shown.length && (!note || wanted)) continue;
     if (name) nodes.push(el("h2", name));
     const list = el("ul");
     list.append(...shown.map(renderRow));
     nodes.push(list);
+    if (note && !wanted) {
+      const hint = el("div", null, "note");
+      hint.append(el("b", note[0]), note[1]);
+      nodes.push(hint);
+    }
   }
   $("list").replaceChildren(...nodes);
 
@@ -763,11 +877,6 @@ function renderEntries() {
     showNote("Priečinok je prázdny.", "Kodi tu nenašlo nič, čo vie prehrať.");
   } else if (!nodes.length) {
     showNote("Nič sa nenašlo.", "Skúste kratší výraz.");
-  } else if (place.tab === "files" && !place.depth && entries.length === 1) {
-    const hint = el("div", null, "note");
-    hint.append(el("b", "Kodi zatiaľ nemá pridané žiadne zdieľané priečinky."),
-      "V Kodi otvorte Videá, potom Súbory a Pridať videá, a vyberte priečinok v sieti. Potom sa zobrazí aj tu.");
-    $("list").prepend(hint);
   }
   markPlaying();
 }
@@ -779,7 +888,7 @@ function renderRow(item) {
   const text = el("span");
   text.append(el("b", item.label));
 
-  const details = [];
+  const details = item.detail ? [item.detail] : [];
   if (!item.folder) {
     const file = baseName(item.path);
     // Kodi shows library titles for known files; keep the real name visible too.
@@ -839,6 +948,8 @@ function playFile(item) {
 function openFile(item, resume) {
   return act(async () => {
     rememberPlayed([item]);
+    filmCovered = false;
+    if (isAddon(item.path)) watchUntil = Date.now() + 120000; // it can fail with a message
     toast(`Púšťam: ${item.label}`);
     await rpc("Player.Open", { item: { file: item.path }, options: { resume } }, 60000);
   });
@@ -861,10 +972,17 @@ function* chunks(files, limit = 40000) {
   if (part.length) yield part;
 }
 
-// Plays the files of the open folder in order, starting with the given one.
+// The files of the open folder that play one after another: all films, or all songs.
+function queue(media) {
+  const files = entries.flatMap((group) => group.items).filter((item) => !item.folder);
+  const kind = media ?? ["video", "music"].find((k) => files.some((item) => item.media === k));
+  return files.filter((item) => item.media === kind);
+}
+
+// Plays them in order, starting with the given one.
 function playList(first) {
-  const files = entries.flatMap((group) => group.items).filter((i) => !i.folder);
-  const playlistid = place.media === "music" ? 0 : 1;
+  const files = queue(first?.media);
+  const playlistid = files[0].media === "music" ? 0 : 1;
   const position = first ? files.indexOf(first) : 0;
   return act(async () => {
     rememberPlayed(files);
@@ -905,11 +1023,7 @@ function useSocket(ws, address) {
   localStorage.setItem(HOST_KEY, host);
   socket = ws;
   ws.onmessage = receive;
-  ws.onclose = () => {
-    dropSocket();
-    showOffline(true);
-    retryTimer = setTimeout(reconnect, 1000);
-  };
+  ws.onclose = loseSocket;
   showOffline(false);
   refresh();
   loadDevice();
@@ -972,6 +1086,13 @@ function showOffline(offline) {
   $("offline").hidden = !offline;
   document.body.classList.toggle("connected", !offline);
   $("info-state").textContent = offline ? "Kodi neodpovedá" : "Pripojené";
+}
+
+// Closing alone isn't enough: Safari waits for the other side to agree, and a silent Kodi never does.
+function loseSocket() {
+  dropSocket();
+  showOffline(true);
+  retryTimer = setTimeout(reconnect, 1000);
 }
 
 function dropSocket() {
@@ -1215,10 +1336,18 @@ function showView(view) {
   }
   scrolls[scrollKey(document.body.dataset.view)] = scrollY;
   openMini(false);
+  if (view !== "addons") uncoverFilm();
   document.body.dataset.view = view;
   scrollTo(0, scrolls[scrollKey(view)] ?? 0);
   markTab();
   placePlayer();
+}
+
+// Leaving the add-ons without choosing anything brings the playing film back to the screen.
+function uncoverFilm() {
+  if (!filmCovered || addonLoading) return; // it may still ask something
+  filmCovered = false;
+  if (player?.type === "video") rpc("GUI.SetFullscreen", { fullscreen: true }).catch(() => {});
 }
 
 function markTab() {

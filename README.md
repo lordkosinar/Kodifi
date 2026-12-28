@@ -9,8 +9,8 @@ Do Kodi netreba nič inštalovať. Stránka sa načíta z internetu a potom sa s
 ![Ovládač a súbory](screenshot.png)
 
 - **Ovládač:** prehrať, pozastaviť, zastaviť, posun o 30 sekúnd, posuvník, hlasitosť, zvuková stopa, titulky, šípky a OK.
-- **Súbory:** prehliadanie zdieľaných priečinkov pridaných v Kodi a mediálnych serverov UPnP/DLNA. Ťuknutím sa súbor prehrá na telke.
-- **Doplnky:** video, hudobné a obrázkové doplnky nainštalované v Kodi. Doplnok sa zároveň otvorí na telke, takže sa môže opýtať na prihlásenie alebo hľadaný výraz a text napíšete na mobile. Kým hrá film, prehliadanie doplnkov ho neprekryje.
+- **Súbory:** USB kľúče a disky pripojené k telke, sieťové priečinky pridané v Kodi a mediálne servery UPnP/DLNA. Ťuknutím sa súbor prehrá na telke.
+- **Doplnky:** video, hudobné a obrázkové doplnky nainštalované v Kodi. Doplnok sa zároveň otvorí na telke, takže môže niečo oznámiť alebo sa opýtať na prihlásenie či hľadaný výraz. Odpoviete na mobile.
 
 ## Prvé pripojenie
 
@@ -25,7 +25,7 @@ Kodifi si zariadenie zapamätá. Na iné prejdete cez Odpojiť sa z relácie v n
 - Funguje v Safari na iPhone, iPade a Macu. Kodi v sieti nešifruje spojenie a Safari k nemu pustí len stránku s `http://`. Chrome to má naopak, preto v ňom z tejto adresy nejde.
 - Adresa má zámerne o úroveň viac: bezplatný certifikát Cloudflare pokrýva len `*.lordsonly.fans`, takže na https neodpovedá a iPhone ikonu z plochy neprepne na https. Na doméne preto nezapínajte Always Use HTTPS ani HSTS.
 - Adresa je v súbore `docs/CNAME` a v Cloudflare ako CNAME záznam na `lordkosinar.github.io` (Proxied).
-- Kodi sprístupní na diaľku iba priečinky, ktoré má pridané ako zdroj (*Videos → Files → Add videos…*).
+- Kodi sprístupní na diaľku iba pripojené disky a priečinky, ktoré má pridané ako zdroj (*Videos → Files → Add videos…*).
 - Nastavenie z kroku 1 dovolí ovládať Kodi komukoľvek vo vašej sieti bez hesla. Port 9090 preto neotvárajte do internetu.
 
 ## Vývoj

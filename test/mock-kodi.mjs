@@ -15,6 +15,7 @@ const video = (dir, name, extra = {}) => ({ file: dir + name, label: name, filet
 const folder = (dir, name) => ({ file: `${dir}${name}/`, label: name, filetype: "directory", size: 0 });
 const V = "smb://NAS/Video/";
 const M = "nfs://192.168.1.10/hudba/";
+const USB = "/media/KINGSTON/";
 
 const FOLDERS = {
   [V]: [
@@ -34,14 +35,21 @@ const FOLDERS = {
     { ...folder("plugin://plugin.video.archiv/", "Ďalšia strana"), file: "plugin://plugin.video.archiv/?strana=2" },
     { ...folder("plugin://plugin.video.archiv/", "Účet"), file: "plugin://plugin.video.archiv/?ucet" },
     video("plugin://plugin.video.archiv/", "Zmazať históriu", { file: "plugin://plugin.video.archiv/?zmazat", size: 0, action: true }),
+    { ...folder("plugin://plugin.video.archiv/", "Výpadok"), file: "plugin://plugin.video.archiv/?chyba" },
   ],
   "plugin://plugin.video.archiv/?strana=2": Array.from({ length: 230 }, (_, i) => video("", `Film ${i + 1}`, { file: `plugin://plugin.video.archiv/?film=${i + 10}`, size: 0 })),
   "plugin://plugin.video.archiv/?ucet": [folder("plugin://plugin.video.archiv/", "Moje filmy")],
+  [USB]: [
+    folder(USB, "Fotky z dovolenky"), folder(USB, "System Volume Information"),
+    video(USB, "Dovolenka 2025.mp4"), video(USB, "Dovolenka 2026.mp4"),
+    video(USB, "Pesnička.mp3", { kind: "music" }), video(USB, "Pláž.jpg", { kind: "pictures" }),
+  ],
+  [`${USB}Fotky z dovolenky/`]: [video(`${USB}Fotky z dovolenky/`, "Hory.jpg", { kind: "pictures" })],
   "upnp://": [folder("upnp://", "Jellyfin")],
 };
 
 export function createMock({ sources = true } = {}) {
-  const state = { volume: 60, muted: false, playlist: [], playing: null, time: 0, speed: 1, audio: 0, sub: 0, subOn: true };
+  const state = { volume: 60, muted: false, playlist: [], playing: null, time: 0, speed: 1, audio: 0, sub: 0, subOn: true, disks: sources ? [{ file: USB, label: "KINGSTON" }] : [] };
   const calls = [];
   const addons = [
     { addonid: "plugin.video.archiv", name: "Filmový archív", provides: ["video"] },
@@ -62,8 +70,9 @@ export function createMock({ sources = true } = {}) {
     const [, dialog] = name.match(/^Window\..+\((.+)\)/) ?? [];
     if (dialog) return screen.dialog === dialog;
     return { "Container.FolderPath": screen.path, "Container.PluginName": screen.path.split("/")[2] ?? "", "Container.NumAllItems": String(screen.items?.length ?? ""),
-      "System.HasActiveModalDialog": !!screen.dialog, "Control.GetLabel(1)": screen.dialog === "yesnodialog" ? "Archív" : "",
-      "Control.GetLabel(9)": screen.dialog === "yesnodialog" ? "Prihlásiť sa?" : "" }[name] ?? "";
+      "System.HasActiveModalDialog": !!screen.dialog, "Control.GetLabel(1)": screen.title, "Control.GetLabel(9)": screen.text,
+      "Control.GetLabel(11)": { okdialog: "OK", yesnodialog: "Áno" }[screen.dialog], "Control.GetLabel(10)": { yesnodialog: "Nie" }[screen.dialog],
+      [`Control.HasFocus(${screen.focus})`]: true }[name] ?? "";
   };
 
   const start = (file, time = 0) => Object.assign(state, { playing: file, time, speed: 1 });
@@ -106,8 +115,9 @@ export function createMock({ sources = true } = {}) {
     "Settings.GetSettingValue": () => ({ value: "Obývačka" }),
     "Application.SetVolume": ({ volume }) => (state.volume = volume),
     "Application.SetMute": () => (state.muted = !state.muted),
+    "GUI.SetFullscreen": () => true,
     "Files.GetSources": ({ media }) => ({
-      sources: !sources ? undefined : { video: [{ file: V, label: "Filmy na NAS" }, { file: "smb://STARY-PC/", label: "Starý počítač" }], music: [{ file: M, label: "Hudba na NAS" }] }[media],
+      sources: !sources ? undefined : { files: [{ file: V, label: "Filmy" }, { file: "nfs://192.168.1.10/data/", label: "Celý NAS" }], video: [{ file: V, label: "Filmy na NAS" }, { file: "smb://STARY-PC/", label: "Starý počítač" }], music: [{ file: M, label: "Hudba na NAS" }] }[media],
     }),
     "Addons.GetAddons": ({ content }) => ({ addons: addons.filter((a) => a.provides.includes(content)).map(({ addonid, name }) => ({ addonid, name, type: "xbmc.python.pluginsource" })) }),
     "GUI.ActivateWindow": ({ parameters: [path] }) => {
@@ -119,8 +129,11 @@ export function createMock({ sources = true } = {}) {
           screen.answer = (text) => show([video("", `${text} 1`, { file: "plugin://plugin.video.archiv/?film=5", resume: { position: 60 } })]);
           announce("Input.OnInputRequested", { type: "keyboard", title: "Hľadať film", value: "" });
         } else if (path.endsWith("?ucet")) {
-          screen.dialog = "yesnodialog";
-          screen.answer = () => show(folders[path]);
+          Object.assign(screen, { dialog: "yesnodialog", title: "Archív", text: "Prihlásiť sa?", focus: 10 });
+          screen.answer = () => show(screen.focus === 11 ? folders[path] : null);
+        } else if (path.endsWith("?chyba")) {
+          Object.assign(screen, { dialog: "okdialog", title: "Archív", text: "Chyba pri pripojení", focus: 11 });
+          screen.answer = () => show(null);
         } else {
           show(folders[path]);
         }
@@ -128,10 +141,15 @@ export function createMock({ sources = true } = {}) {
       return "OK";
     },
     "Input.SendText": ({ text }) => { screen.answer?.(text); setTimeout(() => announce("Input.OnInputFinished", null), 20); return "OK"; },
-    "Files.GetDirectory": ({ directory }) => ({ files: folders[directory] ?? invalid() }),
+    "Files.GetDirectory": ({ directory, media }) => {
+      // Kodi lists the disks connected to the TV among the video sources.
+      if (directory === "sources://video/") return { files: [...(methods["Files.GetSources"]({ media }).sources ?? []), ...state.disks] };
+      return { files: folders[directory]?.filter((f) => f.filetype === "directory" || !f.kind && media !== "pictures" && !directory.startsWith(USB) || (f.kind ?? "video") === media) ?? invalid() };
+    },
   };
   for (const key of ["Up", "Down", "Left", "Right", "Select", "Back", "Home", "ContextMenu", "ShowOSD"]) methods[`Input.${key}`] = () => "OK";
   methods["Input.Back"] = () => { if (screen.dialog) screen = { path: "", items: [] }; return "OK"; };
+  methods["Input.Right"] = () => { if (screen.dialog === "yesnodialog") screen.focus = 11; return "OK"; };
   methods["Input.Select"] = () => { screen.answer?.(); return "OK"; };
 
   const answer = ({ id, method, params }) => {

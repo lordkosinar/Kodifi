@@ -240,6 +240,8 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
 dialog form { display: grid; gap: 8px; }
 dialog button { min-height: 50px; border-radius: 25px; }
 dialog form > input { min-width: 0; height: 50px; padding: 0 18px; border: 1px solid var(--track); border-radius: 25px; background: none; }
+#question-text { margin: -4px 8px 12px; color: var(--muted); overflow-wrap: anywhere; white-space: pre-line; }
+#question-buttons { display: grid; gap: 8px; }
 dialog h2 { margin: 0 8px 12px; font-size: 19px; }
 fieldset { margin: 0 0 12px; padding: 0; border: 0; }
 #settings section { margin-bottom: 12px; }

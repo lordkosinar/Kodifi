@@ -426,7 +426,7 @@ test("an add-on opens like a folder, in its own order, and plays", async () => {
   assert.deepEqual(await shown(), ["Filmový archív", "Rádiá", "Rádiá"]);
   await row("Filmový archív").click();
   await row("Zem spieva").waitFor();
-  assert.deepEqual(await shown(), ["Hľadať", "Zem spieva", "Jánošík", "Ďalšia strana", "Účet", "Zmazať históriu"]);
+  assert.deepEqual(await shown(), ["Hľadať", "Zem spieva", "Jánošík", "Ďalšia strana", "Účet", "Zmazať históriu", "Výpadok"]);
   assert.ok(await button("Prehrať všetko").isHidden());
   await row("Ďalšia strana").click();
   await row("Film 230").waitFor();
@@ -437,11 +437,13 @@ test("an add-on opens like a folder, in its own order, and plays", async () => {
   assert.equal(called("Player.Open")[0].item.file, `${archive}?film=1`);
   await page.locator("#mini-title", { hasText: "Zem spieva" }).waitFor();
 
-  // A film on the TV is not covered while browsing.
-  const windows = called("GUI.ActivateWindow").length;
+  // Browsing covers the film on the TV; leaving without a choice brings it back.
   await row("Účet").click();
+  await button("Áno").click();
   await row("Moje filmy").waitFor();
-  assert.equal(called("GUI.ActivateWindow").length, windows);
+  assert.equal(called("GUI.SetFullscreen").length, 0);
+  await button("Ovládač").click();
+  await until(() => called("GUI.SetFullscreen").length === 1);
 });
 
 test("a search in an add-on is typed on the phone and its results open there", async () => {
@@ -476,21 +478,76 @@ test("text can be typed whenever Kodi asks, and passwords stay hidden", async ()
   assert.equal(called("Input.Back").length + called("Input.SendText").length, 1);
 });
 
-test("a question from an add-on is answered with the arrows, and an action returns to the list", async () => {
+test("messages and questions from an add-on are answered on the phone", async () => {
   await addons();
   await row("Filmový archív").click();
+  await row("Výpadok").click();
+  await page.getByText("Chyba pri pripojení").waitFor();
+  await page.locator("#question").getByRole("button", { name: "OK" }).click();
+  await page.getByText("Doplnok sa nepodarilo otvoriť.").waitFor();
+  assert.ok(await page.locator("#question").isHidden());
+  await button("O úroveň vyššie").click();
   await row("Účet").click();
-  await page.getByText("Archív: Prihlásiť sa?").waitFor();
-  await button("Odpovedať šípkami").click();
-  await button("OK").click();
-  await addons();
+  await page.getByText("Prihlásiť sa?").waitFor();
+  assert.deepEqual(await page.locator("#question button").allTextContents(), ["Áno", "Nie"]);
+  await button("Áno").click();
   await row("Moje filmy").waitFor();
+  assert.equal(called("Input.Right").length, 1);
   await button("O úroveň vyššie").click();
   await row("Zmazať históriu").click();
   await until(() => called("GUI.ActivateWindow").at(-1).parameters[0] === `${archive}?zmazat`);
   await until(() => called("GUI.ActivateWindow").at(-1).parameters[0] === archive);
   await row("Zem spieva").waitFor();
   assert.equal(called("Player.Open").length, 0);
+});
+
+test("a message during a film doesn't break the connection", async () => {
+  await files();
+  await row("Filmy na NAS").first().click();
+  await row("Big Buck Bunny").click();
+  await page.locator("#mini-title").waitFor();
+  await addons();
+  await row("Filmový archív").click();
+  await row("Výpadok").click();
+  await page.locator("#question").getByRole("button", { name: "OK" }).click();
+  await page.getByText("Doplnok sa nepodarilo otvoriť.").waitFor();
+  assert.ok(await page.locator("#offline").isHidden());
+  assert.ok(!called("Files.GetDirectory").some(({ directory }) => directory.startsWith("plugin:")));
+});
+
+test("a connection that Kodi doesn't close is replaced", async () => {
+  await page.evaluate(() => { socket.close = () => {}; }); // Safari with a silent Kodi
+  kodi.state.silent = true;
+  await page.locator("#offline").waitFor({ timeout: 12000 });
+  kodi.state.silent = false;
+  await page.locator("#offline").waitFor({ state: "hidden" });
+  await button("Dole").click();
+  await until(() => called("Input.Down").length === 1);
+});
+
+test("files are split into connected disks and the network", async () => {
+  await files();
+  await row("KINGSTON").waitFor();
+  assert.deepEqual(await page.locator("#list h2").allTextContents(), ["Pripojené k telke", "V sieti"]);
+  assert.deepEqual(await shown(), ["KINGSTON", "Filmy na NAS", "Starý počítač", "Hudba na NAS", "Celý NAS", "Mediálne servery (UPnP/DLNA)"]);
+  await row("KINGSTON").click();
+  await row("Pláž.jpg").waitFor();
+  assert.deepEqual(await shown(), ["Fotky z dovolenky", "Dovolenka 2025.mp4", "Dovolenka 2026.mp4", "Pesnička.mp3", "Pláž.jpg"]);
+  await button("Prehrať všetko").click();
+  await until(() => called("Player.Open").length === 1);
+  assert.deepEqual(called("Playlist.Add")[0].item.map(({ file }) => file), ["/media/KINGSTON/Dovolenka 2025.mp4", "/media/KINGSTON/Dovolenka 2026.mp4"]);
+  await row("Pesnička.mp3").click();
+  await until(() => called("Player.Open").length === 2);
+  assert.equal(called("Playlist.Clear")[1].playlistid, 0);
+  await row("Fotky z dovolenky").click();
+  await row("Hory.jpg").waitFor();
+
+  await button("O úroveň vyššie").click();
+  await row("Pláž.jpg").waitFor();
+  kodi.state.disks = []; // unplugged
+  await button("O úroveň vyššie").click();
+  await page.getByText("Nič nie je pripojené.").waitFor();
+  assert.ok(await row("KINGSTON").isHidden());
 });
 
 test("an add-on that fails can be tried again", async () => {
@@ -539,5 +596,5 @@ test("a slow folder doesn't break the connection", async () => {
   await page.waitForTimeout(9500);
   assert.ok(await page.locator("#offline").isHidden());
   await row("Big Buck Bunny").waitFor();
-  assert.equal(called("Files.GetDirectory").length, 1);
+  assert.equal(called("Files.GetDirectory").filter(({ directory }) => directory.startsWith("smb:")).length, 1);
 });

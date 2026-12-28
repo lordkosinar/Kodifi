@@ -9,10 +9,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Kodifi</title>
-<link rel="icon" href="icon.png?v=11">
-<link rel="apple-touch-icon" href="icon.png?v=11">
-<script src="theme.js?v=11"></script>
-<link rel="stylesheet" href="style.css?v=11">
+<link rel="icon" href="icon.png?v=12">
+<link rel="apple-touch-icon" href="icon.png?v=12">
+<script src="theme.js?v=12"></script>
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body data-view="connect">
 <svg hidden>
@@ -30,6 +30,7 @@
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
   <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM16 9.5l5 5M21 9.5l-5 5"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.5h7.4A2.5 2.5 0 0 1 21 10v6.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 24 24"><path d="M9 3h6v5M9 8V3M12 5.2v.6M7.5 8h9A1.5 1.5 0 0 1 18 9.5v8a3.5 3.5 0 0 1-3.5 3.5h-5A3.5 3.5 0 0 1 6 17.5v-8A1.5 1.5 0 0 1 7.5 8z"/></symbol>
   <symbol id="i-network" viewBox="0 0 24 24"><path d="M9 4h6v5H9zM3 15h6v5H3zM15 15h6v5h-6zM12 9v3M6 15v-3h12v3"/></symbol>
   <symbol id="i-addon" viewBox="0 0 24 24"><path d="M9.5 6.5a2.5 2.5 0 0 1 5 0V8H18a1.5 1.5 0 0 1 1.5 1.5V13H18a2.5 2.5 0 0 0 0 5h1.5v.5A1.5 1.5 0 0 1 18 20H6a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 6 8h3.5z"/></symbol>
   <symbol id="i-addon-on" viewBox="0 0 24 24"><path d="M9.5 6.5a2.5 2.5 0 0 1 5 0V8H18a1.5 1.5 0 0 1 1.5 1.5V13H18a2.5 2.5 0 0 0 0 5h1.5v.5A1.5 1.5 0 0 1 18 20H6a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 6 8h3.5z" fill="currentColor"/></symbol>
@@ -48,7 +49,7 @@
 </svg>
 
 <header id="top">
-  <div><img src="logo.svg?v=11" alt="" width="32" height="32"><b>Kodifi</b></div>
+  <div><img src="logo.svg?v=12" alt="" width="32" height="32"><b>Kodifi</b></div>
   <button id="device" data-open="settings"><span>Nepripojené</span></button>
   <button class="icon" data-open="settings" aria-label="Nastavenia"><svg><use href="#i-settings"/></svg></button>
 </header>
@@ -180,6 +181,13 @@
     <button value="">Zrušiť</button>
   </form>
 </dialog>
+<dialog id="question" aria-labelledby="question-title">
+  <form method="dialog">
+    <h2 id="question-title"></h2>
+    <p id="question-text"></p>
+    <div id="question-buttons"></div>
+  </form>
+</dialog>
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog">
     <h2 id="settings-title">Nastavenia</h2>
@@ -206,6 +214,6 @@
   </form>
 </dialog>
 <p id="toast" role="status"></p>
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 </body>
 </html>
