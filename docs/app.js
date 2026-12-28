@@ -698,6 +698,45 @@ function useSocket(ws, address) {
   setTimeout(loadDevice, 3000); // Kodi looks up its system only after the first question
 }
 
+/* Devices found or used before, to switch between them in the settings. */
+const DEVICES_KEY = "kodifi.devices";
+let devices = [];
+try {
+  devices = JSON.parse(localStorage.getItem(DEVICES_KEY)) ?? [];
+} catch { /* Start with an empty list. */ }
+
+const isIp = (text) => /^\d+(\.\d+){3}$/.test(text);
+const sameDevice = (a, b) => a.address === b.address || a.ip === b.ip;
+
+function saveDevices(list) {
+  devices = list.sort((a, b) => a.name.localeCompare(b.name, "sk", { numeric: true }));
+  localStorage.setItem(DEVICES_KEY, JSON.stringify(devices));
+  const others = devices.filter((device) => device.address !== host);
+  $("switch").hidden = !others.length;
+  $("saved").replaceChildren(...others.map(renderDevice));
+}
+const remember = (device) => saveDevices([...devices.filter((known) => !sameDevice(known, device)), device]);
+
+function renderDevice(device) {
+  const button = el("button", null, "device");
+  button.type = "button";
+  const text = el("span");
+  text.append(el("b", device.name), el("small", device.ip));
+  button.append(icon("tv"), text);
+  if (socket && device.address === host) {
+    button.setAttribute("aria-current", "true");
+    button.append(icon("check"));
+  }
+  button.addEventListener("click", () => {
+    $("settings").close();
+    if (socket && device.address === host) return showView("remote");
+    $("cancel-connect").hidden = !socket;
+    showView("connect");
+    connectTo(device.address, device.name);
+  });
+  return button;
+}
+
 /* What the page is connected to, for the header and the settings. */
 async function loadDevice() {
   const asked = socket;
@@ -709,7 +748,8 @@ async function loadDevice() {
     const address = host.replace(/:\d+$/, "");
     $("device").firstElementChild.textContent = name || address;
     $("info-name").textContent = name || "–";
-    $("info-ip").textContent = /^[\d.]+$/.test(address) ? address : ip || address;
+    $("info-ip").textContent = [address, ip].find(isIp) ?? address;
+    remember({ address: host, name: name || address, ip: $("info-ip").textContent });
     $("info-os").textContent = system?.replace(/ \(kernel.*/, "") || "–";
     $("info-version").textContent = version?.split(" ")[0] || "–";
   } catch { /* The connection itself is watched elsewhere. */ }
@@ -768,11 +808,11 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // A first connection made by the person, by address or from the search.
-async function connectTo(address) {
+async function connectTo(address, name = address) {
   const current = ++attempt;
   $("find").disabled = false;
   $("found").replaceChildren();
-  $("connect-status").textContent = `Pripájam sa na ${address}…`;
+  $("connect-status").textContent = `Pripájam sa na ${name}…`;
   try {
     // Leave time to answer the browser's question about the home network.
     const permission = await localNetworkPermission();
@@ -785,7 +825,9 @@ async function connectTo(address) {
     showPlace(ROOT);
     showView("remote");
   } catch {
-    if (current === attempt) $("connect-status").textContent = await whyNot(`Na adrese ${address} sa Kodi neozvalo. Skontrolujte adresu a nastavenie nižšie.`);
+    if (current === attempt) $("connect-status").textContent = await whyNot(name === address
+      ? `Na adrese ${address} sa Kodi neozvalo. Skontrolujte adresu a nastavenie nižšie.`
+      : `${name} sa neozvalo. Skontrolujte, či je zapnuté a v rovnakej sieti.`);
   }
 }
 
@@ -833,11 +875,14 @@ async function identify(address) {
       if (message.id === "name") resolve(message);
     };
   }).catch(() => null);
-  ws.send(JSON.stringify({ jsonrpc: "2.0", id: "name", method: "Settings.GetSettingValue", params: { setting: "services.devicename" } }));
+  const labels = ["System.FriendlyName", "Network.IPAddress"];
+  ws.send(JSON.stringify({ jsonrpc: "2.0", id: "name", method: "XBMC.GetInfoLabels", params: { labels } }));
   const message = await reply;
   ws.onclose = null;
   ws.close();
-  return message && { address, name: message.result?.value || "Kodi" };
+  if (!message) return null;
+  const [name, ip] = labels.map((label) => message.result?.[label]);
+  return { address, name: name || "Kodi", ip: [address, ip].find(isIp) ?? address };
 }
 
 async function searchGroup(addresses, timeout) {
@@ -854,33 +899,42 @@ async function findKodi() {
   await askForLocalNetwork();
   if (current !== attempt) return;
 
-  const known = /^(\d+\.\d+\.\d+)\.\d+/.exec($("host").value.trim() || host)?.[1];
-  const networks = [...new Set([known, ...COMMON_NETWORKS].filter(Boolean))];
-  const found = await searchGroup(COMMON_NAMES, 2000);
-  for (const network of networks) {
-    if (found.length) break;
+  // Everything is searched before the choice is complete, but a device can be picked as soon as it shows up.
+  const found = [];
+  const add = (hits) => {
+    if (current !== attempt) return;
+    for (const hit of hits) if (!found.some((device) => sameDevice(device, hit))) found.push(hit);
+    $("found").replaceChildren(...found.map(renderDevice));
+  };
+  const networkOf = (address) => /^(\d+\.\d+\.\d+)\.\d+/.exec(address)?.[1];
+
+  add(await searchGroup(COMMON_NAMES, 2000));
+  const known = [...found.map(({ ip }) => ip), $("host").value.trim(), host, ...devices.map(({ ip }) => ip)];
+  const near = new Set(known.map(networkOf).filter(Boolean));
+  for (const network of new Set([...near, ...COMMON_NETWORKS])) {
+    if (found.length && !near.has(network)) break; // a home has one network; the rest are guesses
     if (current !== attempt) return;
     status.textContent = `Hľadám Kodi v sieti ${network}.x…`;
     for (const start of [1, 128]) {
       const group = Array.from({ length: 127 }, (_, i) => `${network}.${start + i}`);
-      found.push(...await searchGroup(group, 1500));
+      add(await searchGroup(group, 1500));
     }
   }
   if (current !== attempt) return;
   $("find").disabled = false;
 
-  if (found.length === 1) {
-    connectTo(found[0].address);
-  } else if (found.length) {
-    status.textContent = "Našlo sa viac Kodi. Ku ktorému sa pripojiť?";
-    $("found").replaceChildren(...found.map(({ address, name }) => {
-      const button = el("button", `${name} (${address})`);
-      button.addEventListener("click", () => connectTo(address));
-      return button;
-    }));
+  if (found.length) {
+    status.textContent = `${countDevices(found.length)} Vyberte, kam sa pripojiť.`;
+    const used = devices.filter((device) => device.address === host && !found.some((other) => sameDevice(device, other)));
+    saveDevices([...found, ...used]);
   } else {
     status.textContent = await whyNot("Kodi sa nenašlo. Skontrolujte nastavenie nižšie, alebo zadajte adresu. V Kodi ju nájdete v Settings, System information.");
   }
+}
+
+function countDevices(count) {
+  if (count === 1) return "Našlo sa 1 zariadenie.";
+  return count < 5 ? `Našli sa ${count} zariadenia.` : `Našlo sa ${count} zariadení.`;
 }
 
 $("find").addEventListener("click", findKodi);
@@ -893,9 +947,11 @@ $("address").addEventListener("submit", (event) => {
 for (const button of document.querySelectorAll("[data-open=connect]")) {
   button.addEventListener("click", () => {
     $("host").value = host;
+    $("found").replaceChildren();
     $("cancel-connect").hidden = false;
     $("connect-status").textContent = "";
     showView("connect");
+    findKodi();
   });
 }
 $("cancel-connect").addEventListener("click", () => {
@@ -1008,6 +1064,7 @@ history.scrollRestoration = "manual";
 if (!history.state) history.replaceState(ROOT, "");
 place = history.state;
 showIdle();
+saveDevices(devices);
 if (host) {
   $("device").firstElementChild.textContent = "Pripájam…";
   showView("remote");

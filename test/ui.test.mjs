@@ -176,37 +176,70 @@ test("connects to a typed address and remembers it", async () => {
 });
 
 // Stands in for a home network: only the given addresses answer on Kodi's port.
+// Each is { name, ip }, reached by its ip and by the names in "also".
 async function network(kodis, others = []) {
+  const at = (url) => kodis.find(({ ip, also = [] }) => [ip, ...also].includes(new URL(url).hostname));
   await page.route(/^http:\/\/(192|10)\.|\.local:/, (route) => {
-    const { hostname } = new URL(route.request().url());
-    return [...kodis, ...others].includes(hostname) ? route.fulfill({ status: 400 }) : route.abort();
+    const url = route.request().url();
+    return at(url) || others.includes(new URL(url).hostname) ? route.fulfill({ status: 400 }) : route.abort();
   });
-  await page.routeWebSocket(/^ws:\/\/(192|10)\./, (ws) => {
-    if (!kodis.includes(new URL(ws.url()).hostname)) return void ws.close();
+  await page.routeWebSocket(/^ws:\/\/((192|10)\.|\w+\.local)/, (ws) => {
+    const device = at(ws.url());
+    if (!device) return void ws.close();
+    const answer = (request) => {
+      const reply = kodi.answer(request);
+      if (request.method === "XBMC.GetInfoLabels") {
+        Object.assign(reply.result, { "System.FriendlyName": device.name, "Network.IPAddress": device.ip });
+      }
+      return reply;
+    };
     ws.onMessage((data) => {
       const request = JSON.parse(data);
-      ws.send(JSON.stringify(Array.isArray(request) ? request.map(kodi.answer) : kodi.answer(request)));
+      ws.send(JSON.stringify(Array.isArray(request) ? request.map(answer) : answer(request)));
     });
   });
 }
+const savedHost = () => page.evaluate(() => localStorage.getItem("kodifi.host"));
+const device = (name) => page.locator("#found .device", { hasText: name });
 
-test("finds the only Kodi in the network and connects", async () => {
+test("lets the person choose even when there is only one Kodi", async () => {
   await close();
   await open({ saved: false });
-  await network(["192.168.0.200"], ["192.168.1.5"]);
+  await network([{ name: "Obývačka", ip: "192.168.0.200" }], ["192.168.1.5"]);
   await button("Nájsť Kodi v sieti").click();
+  await page.getByText("Našlo sa 1 zariadenie. Vyberte, kam sa pripojiť.").waitFor();
+  assert.equal(await savedHost(), null);
+  await device("192.168.0.200").click();
   await button("OK").waitFor();
-  assert.equal(await page.evaluate(() => localStorage.getItem("kodifi.host")), "192.168.0.200");
+  assert.equal(await savedHost(), "192.168.0.200");
 });
 
-test("lets the person choose between several Kodis", async () => {
+test("finds every Kodi, lists each once and switches between them in the settings", async () => {
   await close();
   await open({ saved: false });
-  await network(["192.168.1.20", "192.168.1.150"]);
+  // The first one also answers to a common name, which must not end the search.
+  await network([
+    { name: "Obývačka", ip: "192.168.7.20", also: ["kodi.local"] },
+    { name: "Spálňa", ip: "192.168.7.150" },
+    { name: "Detská izba", ip: "192.168.7.31" },
+  ]);
   await button("Nájsť Kodi v sieti").click();
-  await button("Obývačka (192.168.1.150)").click();
+  await page.getByText("Našli sa 3 zariadenia. Vyberte, kam sa pripojiť.").waitFor();
+  assert.equal(await page.locator("#found .device").count(), 3);
+  await device("Spálňa").click();
+  await page.locator("#device", { hasText: "Spálňa" }).waitFor();
+
+  await button("Nastavenia").click();
+  assert.deepEqual(await page.locator("#saved b").allTextContents(), ["Detská izba", "Obývačka"]);
+  await page.locator("#saved .device", { hasText: "Obývačka" }).click();
+  await page.locator("#device", { hasText: "Obývačka" }).waitFor();
   await button("OK").waitFor();
-  assert.equal(await page.evaluate(() => localStorage.getItem("kodifi.host")), "192.168.1.150");
+
+  await button("Nastavenia").click();
+  await button("Hľadať zariadenia v sieti").click();
+  await page.getByText("Našli sa 3 zariadenia.").waitFor();
+  await page.locator("#found .device[aria-current]", { hasText: "Obývačka" }).click();
+  await button("OK").waitFor();
 });
 
 test("on the http address, only Chrome is told to use another browser", async () => {
@@ -256,7 +289,7 @@ test("switches between light, dark and the look of the system", async () => {
   await choose("Svetlý");
   assert.equal(await theme(), "light");
   await button("Nastavenia").click();
-  await button("Zmeniť pripojenie ku Kodi").click();
+  await button("Hľadať zariadenia v sieti").click();
   await page.getByText("Pripojte sa ku Kodi").waitFor();
   assert.ok(await page.locator("#settings").isHidden());
 });
@@ -360,6 +393,6 @@ test("the header is the same on every screen and stays when scrolling", async ()
   assert.equal(await header(), remote);
   assert.ok(await page.locator("#up").evaluate((up) => up.getBoundingClientRect().top >= document.querySelector("#top").offsetHeight));
   await button("Nastavenia").click();
-  await button("Zmeniť pripojenie ku Kodi").click();
+  await button("Hľadať zariadenia v sieti").click();
   assert.equal(await header(), remote);
 });
