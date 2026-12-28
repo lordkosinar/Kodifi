@@ -1,6 +1,6 @@
 # Kodifi
 
-Jednoduchý ovládač pre Kodi v prehliadači: **http://k.o.d.i.f.i.t.v.185-199-108-153.sslip.io/**
+Jednoduchý ovládač pre Kodi v prehliadači: **http://kodifi.tv.lordsonly.fans/**
 
 Kratší odkaz, ktorý tam presmeruje: https://lordkosinar.github.io/Kodifi/
 
@@ -22,8 +22,8 @@ Kodifi si adresu zapamätá. Na mobile si stránku môžete pridať na plochu.
 ## Čo treba vedieť
 
 - Funguje v Safari na iPhone, iPade a Macu. Kodi v sieti nešifruje spojenie a Safari k nemu pustí len stránku s `http://`. Chrome to má naopak, preto v ňom z tejto adresy nejde.
-- Bodky v adrese sú zámer: pre názov s viac než 10 časťami sa https certifikát nevydá, a iPhone tak ikonu z plochy neprepne na https.
-- Adresu prekladá verejná služba sslip.io. Vlastná doména sa nastaví v súbore `docs/CNAME`.
+- Adresa má zámerne o úroveň viac: bezplatný certifikát Cloudflare pokrýva len `*.lordsonly.fans`, takže na https neodpovedá a iPhone ikonu z plochy neprepne na https. Na doméne preto nezapínajte Always Use HTTPS ani HSTS.
+- Adresa je v súbore `docs/CNAME` a v Cloudflare ako CNAME záznam na `lordkosinar.github.io` (Proxied).
 - Kodi sprístupní na diaľku iba priečinky, ktoré má pridané ako zdroj (*Videos → Files → Add videos…*).
 - Nastavenie z kroku 1 dovolí ovládať Kodi komukoľvek vo vašej sieti bez hesla. Port 9090 preto neotvárajte do internetu.
 
