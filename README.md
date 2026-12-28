@@ -18,7 +18,7 @@ Do Kodi netreba nič inštalovať. Stránka sa načíta z internetu a potom sa s
 2. Na zariadení v rovnakej sieti otvorte Kodifi na adrese pre váš prehliadač.
 3. Stlačte **Nájsť Kodi v sieti** a ak sa prehliadač opýta, povoľte prístup k miestnej sieti. Ak sa Kodi nenájde, zadajte jeho adresu.
 
-Kodifi si adresu zapamätá. Na mobile si stránku môžete pridať na plochu.
+Kodifi si adresu zapamätá. Ak ho otvoríte na adrese, z ktorej to váš prehliadač nedovolí, prepne sa na správnu. Na mobile si stránku môžete pridať na plochu.
 
 ## Čo treba vedieť
 

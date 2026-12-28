@@ -205,3 +205,24 @@ test("lets the person choose between several Kodis", async () => {
   await button("OK").waitFor();
   assert.equal(await page.evaluate(() => localStorage.getItem("kodifi.host")), "192.168.1.150");
 });
+
+test("an iPhone is sent from https to http once, and only once", async () => {
+  const context = await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1" });
+  const phone = await context.newPage();
+  const origin = `http://localhost:${kodi.server.address().port}`;
+  const serve = async (route) => {
+    const { pathname } = new URL(route.request().url());
+    await route.fulfill({ response: await route.fetch({ url: origin + pathname }) });
+  };
+  await phone.route("https://kodifi.test/**", serve);
+  await phone.route("http://kodifi.test/**", serve);
+  await phone.goto("https://kodifi.test/");
+  await phone.waitForURL("http://kodifi.test/");
+  assert.ok(await phone.locator("#wrong-address").isHidden());
+
+  // A browser that switches back to https by itself gets an explanation, not a loop.
+  await phone.goto("https://kodifi.test/#prepnute");
+  await phone.locator("#wrong-address").waitFor();
+  assert.equal(phone.url(), "https://kodifi.test/#prepnute");
+  await context.close();
+});

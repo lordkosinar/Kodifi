@@ -802,12 +802,8 @@ $("cancel-connect").addEventListener("click", () => {
   showView("remote");
 });
 
-// Chrome lets only a secure page reach the home network, after asking. Safari and
-// every browser on iPhone do the opposite: only a plain http page may do it.
-const agent = navigator.userAgent;
-const isWebKit = /iPhone|iPad/.test(agent) || (/Safari\//.test(agent) && !/Chrom(e|ium)\//.test(agent));
-if (isWebKit ? location.protocol === "https:" : !isSecureContext) {
-  $("wrong-address").querySelector("a").href = `${isWebKit ? "http" : "https"}://${location.host}${location.pathname}`;
+if (isWrongAddress && !isSwitching) {
+  $("wrong-address").querySelector("a").href = rightAddress;
   $("wrong-address").hidden = false;
 }
 
