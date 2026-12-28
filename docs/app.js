@@ -802,10 +802,9 @@ $("cancel-connect").addEventListener("click", () => {
   showView("remote");
 });
 
-if (isWrongAddress && !isSwitching) {
-  $("wrong-address").querySelector("a").href = rightAddress;
-  $("wrong-address").hidden = false;
-}
+// The page is served over plain http, the only way Safari and iPhone let it reach
+// Kodi. Chrome allows that only from a secure page.
+$("wrong-browser").hidden = !(/Chrom(e|ium)\//.test(navigator.userAgent) && !isSecureContext);
 
 /* ---------- Views ---------- */
 
