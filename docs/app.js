@@ -756,6 +756,7 @@ async function showPlace(next, { cached = false } = {}) {
   }
   place = next;
   opened[place.tab] = place;
+  history.replaceState(place, ""); // for a reload
   markTab();
   const token = ++loadToken;
   loadFailed = false;
@@ -912,24 +913,31 @@ function markPlaying() {
   }
 }
 
+// Folders never become pages in the browser's history. Safari would then let a swipe move
+// between them on every screen, also before connecting, and a page can't turn that off.
 function openFolder({ path, label, media }) {
-  const next = { tab: place.tab, path, label, media, depth: place.depth + 1, parent: place, back: true };
-  history.pushState(next, "");
-  showPlace(next);
+  showPlace({ tab: place.tab, path, label, media, depth: place.depth + 1, parent: place });
 }
 
-// Usually the folder above is also the previous page, but not after changing tabs.
-$("up").addEventListener("click", () => {
-  if (place.back) return history.back();
-  const next = { ...place.parent, back: false };
-  history.pushState(next, "");
-  showPlace(next, { cached: true });
-});
-window.addEventListener("popstate", ({ state }) => {
-  const next = state?.tab ? state : ROOT;
-  showPlace(next, { cached: true });
-  if (document.body.dataset.view !== "connect") showView(next.tab); // don't change folders unseen
-});
+function folderUp() {
+  if (place.depth) showPlace(place.parent, { cached: true });
+}
+$("up").addEventListener("click", folderUp);
+
+// So a swipe to the right in the files is the app's own: it opens the folder above.
+let pull = null;
+document.addEventListener("touchstart", ({ target, touches }) => {
+  const usable = touches.length === 1 && document.body.dataset.view !== "connect" && filesShown() && !target.closest("#remote, footer, dialog, input");
+  pull = usable ? { x: touches[0].clientX, y: touches[0].clientY } : null;
+}, { passive: true });
+document.addEventListener("touchend", ({ changedTouches: [touch] }) => {
+  if (!pull) return;
+  const right = touch.clientX - pull.x;
+  const aside = Math.abs(touch.clientY - pull.y);
+  pull = null;
+  if (right > 70 && right > aside * 2) folderUp();
+}, { passive: true });
+document.addEventListener("touchcancel", () => { pull = null; }, { passive: true }); // it became scrolling
 $("filter").addEventListener("input", renderEntries);
 
 function playFile(item) {
@@ -1328,9 +1336,7 @@ const scrollKey = (view) => (view in opened ? "browse" : view); // both lists sh
 
 function showView(view) {
   if (view in opened && place.tab !== view) {
-    const next = { ...opened[view], back: false };
-    history.pushState(next, "");
-    showPlace(next, { cached: true });
+    showPlace(opened[view], { cached: true });
   } else if (view === document.body.dataset.view) {
     return void scrollTo({ top: 0, behavior: "smooth" });
   }
