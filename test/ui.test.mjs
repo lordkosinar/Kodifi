@@ -80,7 +80,7 @@ test("browses folders, goes back and keeps the place after a reload", async () =
   await row("Časť 24.mkv").waitFor();
   await button("O úroveň vyššie").click();
   await row("Domáce videá").waitFor();
-  await page.goBack();
+  await button("O úroveň vyššie").click();
   await row("Hudba na NAS").waitFor();
   assert.ok(await button("O úroveň vyššie").isHidden());
 });
@@ -578,10 +578,6 @@ test("files and add-ons each keep their place", async () => {
   assert.ok(await button("O úroveň vyššie").isHidden());
   await addons();
   await row("Zem spieva").waitFor();
-  await page.goBack();
-  await row("Hudba na NAS").waitFor();
-  assert.equal(await button("Súbory").getAttribute("aria-current"), "page");
-  await page.goForward();
   await page.reload(); // an add-on doesn't open on the TV by itself
   const windows = called("GUI.ActivateWindow").length;
   await addons();
@@ -597,4 +593,67 @@ test("a slow folder doesn't break the connection", async () => {
   assert.ok(await page.locator("#offline").isHidden());
   await row("Big Buck Bunny").waitFor();
   assert.equal(called("Files.GetDirectory").filter(({ directory }) => directory.startsWith("smb:")).length, 1);
+});
+
+// Chrome moves in the history on a swipe too. A home screen icon starts without the blank page before.
+const likeFromIcon = async () => (await page.context().newCDPSession(page)).send("Page.resetNavigationHistory");
+
+async function swipe(fromX, toX, fromY = 400, toY = fromY) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  await touch("touchStart", fromX, fromY);
+  for (let i = 1; i <= 8; i++) await touch("touchMove", fromX + ((toX - fromX) * i) / 8, fromY + ((toY - fromY) * i) / 8);
+  await touch("touchEnd");
+  await page.waitForTimeout(200);
+}
+
+test("a swipe has no browser history to move in, also after leaving the device", async () => {
+  await likeFromIcon();
+  const before = await page.evaluate(() => history.length);
+  await files();
+  await row("Filmy na NAS").click();
+  await row("Seriály").click();
+  await row("Časť 1.mkv").waitFor();
+  await addons();
+  await row("Filmový archív").waitFor();
+  await files();
+  await button("O úroveň vyššie").click();
+  await row("Big Buck Bunny").waitFor();
+  await button("Nastavenia").click();
+  await button("Odpojiť sa z relácie").click();
+  await page.getByText("Pripojte sa ku Kodi").waitFor();
+  assert.equal(await page.evaluate(() => history.length), before);
+  await swipe(5, 300);
+  await swipe(300, 5);
+  assert.equal(await page.evaluate(() => document.body.dataset.view), "connect");
+});
+
+test("a swipe to the right in the files opens the folder above", async () => {
+  await likeFromIcon();
+  await files();
+  await row("Filmy na NAS").click();
+  await row("Seriály").click();
+  await row("Časť 1.mkv").waitFor();
+  await swipe(300, 60);
+  await swipe(100, 160, 500, 200);
+  assert.equal(await page.locator("#folder").textContent(), "Seriály");
+  await swipe(60, 300);
+  await row("Big Buck Bunny").waitFor();
+  assert.equal(kodi.state.playing, null);
+  await swipe(60, 300);
+  await row("Hudba na NAS").waitFor();
+  await swipe(60, 300);
+  assert.equal(await page.locator("#folder").textContent(), "Súbory");
+});
+
+test("the settings open without a frame around a theme that isn't chosen", async () => {
+  const framed = () => page.locator(".segments label").evaluateAll((labels) =>
+    labels.filter((label) => getComputedStyle(label).outlineStyle !== "none").map((label) => label.textContent));
+  await button("Nastavenia").focus();
+  await page.keyboard.press("Enter"); // Chrome shows the frame only to a keyboard, Safari always
+  await page.locator("#settings[open]").waitFor();
+  assert.deepEqual(await framed(), []);
+  assert.equal(await page.locator("#settings").evaluate((dialog) => getComputedStyle(dialog).outlineStyle), "none");
+  await page.keyboard.press("Tab"); // a keyboard still sees where it is, on the chosen one
+  assert.deepEqual(await framed(), ["Podľa systému"]);
 });
