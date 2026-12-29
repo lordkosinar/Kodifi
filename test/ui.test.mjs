@@ -645,3 +645,15 @@ test("a swipe to the right in the files opens the folder above", async () => {
   await swipe(60, 300);
   assert.equal(await page.locator("#folder").textContent(), "Súbory");
 });
+
+test("the settings open without a frame around a theme that isn't chosen", async () => {
+  const framed = () => page.locator(".segments label").evaluateAll((labels) =>
+    labels.filter((label) => getComputedStyle(label).outlineStyle !== "none").map((label) => label.textContent));
+  await button("Nastavenia").focus();
+  await page.keyboard.press("Enter"); // Chrome shows the frame only to a keyboard, Safari always
+  await page.locator("#settings[open]").waitFor();
+  assert.deepEqual(await framed(), []);
+  assert.equal(await page.locator("#settings").evaluate((dialog) => getComputedStyle(dialog).outlineStyle), "none");
+  await page.keyboard.press("Tab"); // a keyboard still sees where it is, on the chosen one
+  assert.deepEqual(await framed(), ["Podľa systému"]);
+});

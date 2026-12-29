@@ -9,10 +9,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Kodifi</title>
-<link rel="icon" href="icon.png?v=13">
-<link rel="apple-touch-icon" href="icon.png?v=13">
-<script src="theme.js?v=13"></script>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="icon" href="icon.png?v=14">
+<link rel="apple-touch-icon" href="icon.png?v=14">
+<script src="theme.js?v=14"></script>
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body data-view="connect">
 <svg hidden>
@@ -49,7 +49,7 @@
 </svg>
 
 <header id="top">
-  <div><img src="logo.svg?v=13" alt="" width="32" height="32"><b>Kodifi</b></div>
+  <div><img src="logo.svg?v=14" alt="" width="32" height="32"><b>Kodifi</b></div>
   <button id="device" data-open="settings"><span>Nepripojené</span></button>
   <button class="icon" data-open="settings" aria-label="Nastavenia"><svg><use href="#i-settings"/></svg></button>
 </header>
@@ -188,7 +188,7 @@
     <div id="question-buttons"></div>
   </form>
 </dialog>
-<dialog id="settings" aria-labelledby="settings-title">
+<dialog id="settings" tabindex="-1" aria-labelledby="settings-title">
   <form method="dialog">
     <h2 id="settings-title">Nastavenia</h2>
     <fieldset>
@@ -214,6 +214,6 @@
   </form>
 </dialog>
 <p id="toast" role="status"></p>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

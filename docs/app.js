@@ -1311,6 +1311,7 @@ for (const button of document.querySelectorAll("[data-open=settings]")) {
     if (socket) loadDevice();
     $("disconnect").hidden = !host;
     $("settings").showModal();
+    $("settings").focus(); // otherwise the first theme gets a frame, as if it were chosen
   });
 }
 for (const option of document.querySelectorAll("[name=theme]")) {
